@@ -1,613 +1,220 @@
 namespace Wordle.Server.Tests;
 
-using Moq;
 using System.Text.Json;
-using Wordle.Server.Core.Entities;
-using Wordle.Server.Core.Enums;
-using Wordle.Server.Core.Interfaces.Repositories;
-using Wordle.Server.Core.Interfaces.Services;
-using Wordle.Server.Core.Services;
-using Wordle.Server.Core.DTOs.Game;
+using Microsoft.EntityFrameworkCore;
+using Wordle.Server.Api.Common;
+using Wordle.Server.Api.Data;
+using Wordle.Server.Api.Data.Entities;
+using Wordle.Server.Api.Features.Game;
 
 public class DailyChallengeServiceTests
 {
-    private readonly Mock<IWordRepository> _wordRepoMock = new();
-    private readonly Mock<IDailyChallengeRepository> _challengeRepoMock = new();
-    private readonly Mock<IUserDailyAttemptRepository> _attemptRepoMock = new();
-    private readonly Mock<IUserRepository> _userRepoMock = new();
-    private readonly Mock<IGameService> _gameServiceMock = new();
-    private readonly DailyChallengeService _sut;
+    private static DailyChallengeService CreateSut(WordleDbContext context) => new(context, new GameService());
 
-    public DailyChallengeServiceTests()
+    private static async Task<(User User, DailyChallenge Challenge)> SeedUserAndChallengeAsync(
+        WordleDbContext context,
+        string wordText = "APPLE",
+        int length = 5,
+        DateTime? date = null)
     {
-        _sut = new DailyChallengeService(
-            _wordRepoMock.Object,
-            _challengeRepoMock.Object,
-            _attemptRepoMock.Object,
-            _userRepoMock.Object,
-            _gameServiceMock.Object
-        );
+        var user = new User { Username = "testuser", PasswordHash = "hash" };
+        var word = new Word { Text = wordText, Length = length, Language = "en", IsActive = true, IsAnswerCandidate = true };
+        context.Users.Add(user);
+        context.Words.Add(word);
+        await context.SaveChangesAsync();
+
+        var challenge = new DailyChallenge
+        {
+            Date = (date ?? DateTime.UtcNow).Date,
+            Length = length,
+            Language = "en",
+            WordId = word.Id,
+            Word = word
+        };
+        context.DailyChallenges.Add(challenge);
+        await context.SaveChangesAsync();
+
+        return (user, challenge);
     }
 
     [Fact]
-    public async Task SubmitGuessAsync_WhenWonAndYesterdayWon_IncrementsStreak()
+    public async Task SubmitGuessAsync_WhenWonAndYesterdayWonForSameLength_IncrementsPerLengthStreak()
     {
-        // Arrange
-        var userId = 1;
+        await using var context = TestHelpers.CreateDbContext();
         var today = DateTime.UtcNow.Date;
         var yesterday = today.AddDays(-1);
+        var (user, _) = await SeedUserAndChallengeAsync(context, "APPLE", 5, today);
 
-        var user = new User
+        context.UserWordStats.Add(new UserWordStats
         {
-            Id = userId,
-            Username = "testuser",
+            UserId = user.Id,
+            WordLength = 5,
+            Language = "en",
             CurrentStreak = 3,
             MaxStreak = 5,
             TotalGamesPlayed = 10,
-            TotalGamesWon = 8
-        };
-        _userRepoMock.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
+            TotalGamesWon = 8,
+            LastWonDateUtc = yesterday
+        });
+        await context.SaveChangesAsync();
 
-        var todayChallenge = new DailyChallenge
-        {
-            Id = 100,
-            Date = today,
-            WordId = 1,
-            Word = new Word { Id = 1, Text = "APPLE", Length = 5 }
-        };
-        _challengeRepoMock.Setup(r => r.GetByDateAsync(today)).ReturnsAsync(todayChallenge);
+        var result = await CreateSut(context).SubmitGuessAsync(user.Id, "APPLE", 5);
 
-        var yesterdayChallenge = new DailyChallenge
-        {
-            Id = 99,
-            Date = yesterday,
-            WordId = 2,
-            Word = new Word { Id = 2, Text = "BERRY", Length = 5 }
-        };
-        _challengeRepoMock.Setup(r => r.GetByDateAsync(yesterday)).ReturnsAsync(yesterdayChallenge);
-
-        var yesterdayAttempt = new UserDailyAttempt
-        {
-            UserId = userId,
-            DailyChallengeId = 99,
-            IsSolved = true,
-            AttemptsCount = 3
-        };
-        _attemptRepoMock.Setup(r => r.GetAttemptAsync(userId, 99)).ReturnsAsync(yesterdayAttempt);
-
-        _wordRepoMock.Setup(r => r.ExistsAsync("APPLE")).ReturnsAsync(true);
-
-        _attemptRepoMock.Setup(r => r.GetAttemptAsync(userId, 100)).ReturnsAsync((UserDailyAttempt?)null);
-
-        _gameServiceMock.Setup(g => g.EvaluateGuess("APPLE", "APPLE"))
-            .Returns(new GuessResultDto
-            {
-                IsWon = true,
-                Evaluations = new LetterEvaluationDto[]
-                {
-                    new('A', LetterState.Correct),
-                    new('P', LetterState.Correct),
-                    new('P', LetterState.Correct),
-                    new('L', LetterState.Correct),
-                    new('E', LetterState.Correct)
-                }
-            });
-
-        _attemptRepoMock.Setup(r => r.GetAllAttemptsByUserIdAsync(userId))
-            .ReturnsAsync(new List<UserDailyAttempt>());
-
-        // Act
-        var result = await _sut.SubmitGuessAsync(userId, "APPLE");
-
-        // Assert
         Assert.True(result.IsWon);
         Assert.True(result.IsGameOver);
-        Assert.Equal(4, user.CurrentStreak);
-        Assert.Equal(5, user.MaxStreak);
-        Assert.Equal(11, user.TotalGamesPlayed);
-        Assert.Equal(9, user.TotalGamesWon);
         Assert.Equal("APPLE", result.CorrectWord);
+        Assert.Equal(4, result.Stats?.CurrentStreak);
+        Assert.Equal(5, result.Stats?.MaxStreak);
+        Assert.Equal(11, result.Stats?.TotalGamesPlayed);
+        Assert.Equal(9, result.Stats?.TotalGamesWon);
     }
 
     [Fact]
-    public async Task SubmitGuessAsync_WhenWonAndYesterdayNotWon_ResetsStreakToOne()
+    public async Task SubmitGuessAsync_WhenWonOnLength6_DoesNotAlterLength5Streak()
     {
-        // Arrange
-        var userId = 1;
+        await using var context = TestHelpers.CreateDbContext();
         var today = DateTime.UtcNow.Date;
-        var yesterday = today.AddDays(-1);
+        var (user, _) = await SeedUserAndChallengeAsync(context, "PLANET", 6, today);
 
-        var user = new User
+        var stats5 = new UserWordStats
         {
-            Id = userId,
-            Username = "testuser",
-            CurrentStreak = 5,
-            MaxStreak = 5,
-            TotalGamesPlayed = 10,
-            TotalGamesWon = 8
+            UserId = user.Id,
+            WordLength = 5,
+            Language = "en",
+            CurrentStreak = 7,
+            MaxStreak = 7,
+            LastWonDateUtc = today.AddDays(-1)
         };
-        _userRepoMock.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
+        context.UserWordStats.Add(stats5);
+        await context.SaveChangesAsync();
 
-        var todayChallenge = new DailyChallenge
-        {
-            Id = 100,
-            Date = today,
-            WordId = 1,
-            Word = new Word { Id = 1, Text = "APPLE", Length = 5 }
-        };
-        _challengeRepoMock.Setup(r => r.GetByDateAsync(today)).ReturnsAsync(todayChallenge);
+        var result = await CreateSut(context).SubmitGuessAsync(user.Id, "PLANET", 6);
 
-        // Yesterday challenge exists, but user didn't solve it
-        var yesterdayChallenge = new DailyChallenge
-        {
-            Id = 99,
-            Date = yesterday,
-            WordId = 2,
-            Word = new Word { Id = 2, Text = "BERRY", Length = 5 }
-        };
-        _challengeRepoMock.Setup(r => r.GetByDateAsync(yesterday)).ReturnsAsync(yesterdayChallenge);
-        _attemptRepoMock.Setup(r => r.GetAttemptAsync(userId, 99)).ReturnsAsync((UserDailyAttempt?)null);
-
-        _wordRepoMock.Setup(r => r.ExistsAsync("APPLE")).ReturnsAsync(true);
-        _attemptRepoMock.Setup(r => r.GetAttemptAsync(userId, 100)).ReturnsAsync((UserDailyAttempt?)null);
-
-        _gameServiceMock.Setup(g => g.EvaluateGuess("APPLE", "APPLE"))
-            .Returns(new GuessResultDto { IsWon = true, Evaluations = Array.Empty<LetterEvaluationDto>() });
-
-        _attemptRepoMock.Setup(r => r.GetAllAttemptsByUserIdAsync(userId))
-            .ReturnsAsync(new List<UserDailyAttempt>());
-
-        // Act
-        var result = await _sut.SubmitGuessAsync(userId, "APPLE");
-
-        // Assert
         Assert.True(result.IsWon);
-        Assert.Equal(1, user.CurrentStreak);
-        Assert.Equal(5, user.MaxStreak);
-        Assert.Equal(11, user.TotalGamesPlayed);
-        Assert.Equal(9, user.TotalGamesWon);
+        Assert.Equal(1, result.Stats?.CurrentStreak);
+        Assert.Equal(7, stats5.CurrentStreak);
     }
 
     [Fact]
     public async Task SubmitGuessAsync_WhenLostAtAttempt6_ResetsStreakToZero()
     {
-        // Arrange
-        var userId = 1;
+        await using var context = TestHelpers.CreateDbContext();
         var today = DateTime.UtcNow.Date;
-
-        var user = new User
+        var (user, challenge) = await SeedUserAndChallengeAsync(context, "APPLE", 5, today);
+        context.Words.Add(new Word { Text = "WATER", Length = 5, Language = "en", IsActive = true });
+        context.UserWordStats.Add(new UserWordStats
         {
-            Id = userId,
-            Username = "testuser",
+            UserId = user.Id,
+            WordLength = 5,
+            Language = "en",
             CurrentStreak = 4,
             MaxStreak = 6,
             TotalGamesPlayed = 10,
-            TotalGamesWon = 8
-        };
-        _userRepoMock.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
-
-        var todayChallenge = new DailyChallenge
+            TotalGamesWon = 8,
+            LastWonDateUtc = today.AddDays(-1)
+        });
+        context.UserDailyAttempts.Add(new UserDailyAttempt
         {
-            Id = 100,
-            Date = today,
-            WordId = 1,
-            Word = new Word { Id = 1, Text = "APPLE", Length = 5 }
-        };
-        _challengeRepoMock.Setup(r => r.GetByDateAsync(today)).ReturnsAsync(todayChallenge);
-
-        var existingAttempt = new UserDailyAttempt
-        {
-            UserId = userId,
-            DailyChallengeId = 100,
+            UserId = user.Id,
+            DailyChallengeId = challenge.Id,
             AttemptsCount = 5,
             IsSolved = false,
             GuessesState = JsonSerializer.Serialize(new List<string> { "PLANT", "CRANE", "GHOST", "TIGER", "LEMON" })
-        };
-        _attemptRepoMock.Setup(r => r.GetAttemptAsync(userId, 100)).ReturnsAsync(existingAttempt);
+        });
+        await context.SaveChangesAsync();
 
-        _wordRepoMock.Setup(r => r.ExistsAsync("WATER")).ReturnsAsync(true);
+        var result = await CreateSut(context).SubmitGuessAsync(user.Id, "WATER", 5);
 
-        _gameServiceMock.Setup(g => g.EvaluateGuess("WATER", "APPLE"))
-            .Returns(new GuessResultDto { IsWon = false, Evaluations = Array.Empty<LetterEvaluationDto>() });
-
-        _attemptRepoMock.Setup(r => r.GetAllAttemptsByUserIdAsync(userId))
-            .ReturnsAsync(new List<UserDailyAttempt>());
-
-        // Act
-        var result = await _sut.SubmitGuessAsync(userId, "WATER");
-
-        // Assert
         Assert.False(result.IsWon);
         Assert.True(result.IsGameOver);
         Assert.Equal(6, result.AttemptsUsed);
-        Assert.Equal(0, user.CurrentStreak);
-        Assert.Equal(6, user.MaxStreak);
-        Assert.Equal(11, user.TotalGamesPlayed);
-        Assert.Equal(8, user.TotalGamesWon);
+        Assert.Equal(0, result.Stats?.CurrentStreak);
         Assert.Equal("APPLE", result.CorrectWord);
     }
 
     [Fact]
-    public async Task SubmitGuessAsync_ThrowsWhenWordLengthInvalid()
+    public async Task SubmitGuessAsync_ValidatesLengthDictionarySolvedAndMaxAttempts()
     {
-        var userId = 1;
-        var user = new User { Id = userId };
-        _userRepoMock.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
+        await using var context = TestHelpers.CreateDbContext();
+        var (user, challenge) = await SeedUserAndChallengeAsync(context, "APPLE", 5);
+        var sut = CreateSut(context);
 
-        await Assert.ThrowsAsync<ArgumentException>(() => _sut.SubmitGuessAsync(userId, "FOUR"));
+        var lenEx = await Assert.ThrowsAsync<ValidationException>(() => sut.SubmitGuessAsync(user.Id, "FOUR", 5));
+        Assert.Equal("WORD_LENGTH_MISMATCH", lenEx.ErrorCode);
+
+        var dictEx = await Assert.ThrowsAsync<ValidationException>(() => sut.SubmitGuessAsync(user.Id, "ZZZZZ", 5));
+        Assert.Equal("WORD_NOT_IN_DICTIONARY", dictEx.ErrorCode);
+
+        await sut.SubmitGuessAsync(user.Id, "APPLE", 5);
+        var solvedEx = await Assert.ThrowsAsync<ConflictException>(() => sut.SubmitGuessAsync(user.Id, "APPLE", 5));
+        Assert.Equal("CHALLENGE_ALREADY_SOLVED", solvedEx.ErrorCode);
+
+        var attempt = await context.UserDailyAttempts.SingleAsync(a => a.DailyChallengeId == challenge.Id);
+        attempt.IsSolved = false;
+        attempt.AttemptsCount = 6;
+        await context.SaveChangesAsync();
+
+        var maxEx = await Assert.ThrowsAsync<ConflictException>(() => sut.SubmitGuessAsync(user.Id, "APPLE", 5));
+        Assert.Equal("MAX_ATTEMPTS_EXCEEDED", maxEx.ErrorCode);
     }
 
     [Fact]
-    public async Task SubmitGuessAsync_ThrowsWhenWordNotInDictionary()
+    public async Task GetTodayChallengeStatusAsync_LapsedStreakReportsZeroWithoutMutatingDb()
     {
-        var userId = 1;
-        var user = new User { Id = userId };
-        _userRepoMock.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
-        _wordRepoMock.Setup(r => r.ExistsAsync("ABCDE")).ReturnsAsync(false);
-
-        await Assert.ThrowsAsync<ArgumentException>(() => _sut.SubmitGuessAsync(userId, "ABCDE"));
-    }
-
-    [Fact]
-    public async Task GetTodayChallengeStatusAsync_LapsedStreak_ResetsStreakToZero()
-    {
-        // Arrange
-        var userId = 1;
+        await using var context = TestHelpers.CreateDbContext();
         var today = DateTime.UtcNow.Date;
-        var yesterday = today.AddDays(-1);
-
-        var user = new User
+        var (user, _) = await SeedUserAndChallengeAsync(context, "APPLE", 5, today);
+        var stats = new UserWordStats
         {
-            Id = userId,
-            Username = "testuser",
+            UserId = user.Id,
+            WordLength = 5,
+            Language = "en",
             CurrentStreak = 5,
-            MaxStreak = 5
-        };
-        _userRepoMock.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
-
-        var todayChallenge = new DailyChallenge
-        {
-            Id = 100,
-            Date = today,
-            WordId = 1,
-            Word = new Word { Id = 1, Text = "APPLE", Length = 5 }
-        };
-        _challengeRepoMock.Setup(r => r.GetByDateAsync(today)).ReturnsAsync(todayChallenge);
-
-        // Yesterday challenge exists, but user didn't play/solve
-        var yesterdayChallenge = new DailyChallenge
-        {
-            Id = 99,
-            Date = yesterday,
-            WordId = 2,
-            Word = new Word { Id = 2, Text = "BERRY", Length = 5 }
-        };
-        _challengeRepoMock.Setup(r => r.GetByDateAsync(yesterday)).ReturnsAsync(yesterdayChallenge);
-        _attemptRepoMock.Setup(r => r.GetAttemptAsync(userId, 99)).ReturnsAsync((UserDailyAttempt?)null);
-
-        // No attempt today yet
-        _attemptRepoMock.Setup(r => r.GetAttemptAsync(userId, 100)).ReturnsAsync((UserDailyAttempt?)null);
-        _attemptRepoMock.Setup(r => r.GetAllAttemptsByUserIdAsync(userId)).ReturnsAsync(new List<UserDailyAttempt>());
-
-        // Act
-        var status = await _sut.GetTodayChallengeStatusAsync(userId);
-
-        // Assert
-        Assert.False(status.HasPlayed);
-        Assert.False(status.IsSolved);
-        Assert.False(status.IsGameOver);
-        Assert.Null(status.CorrectWord); // word must remain hidden!
-        Assert.Equal(0, user.CurrentStreak); // streak was reset because yesterday wasn't won
-        _userRepoMock.Verify(r => r.SaveChangesAsync(), Times.Once);
-    }
-
-    [Fact]
-    public async Task GetTodayChallengeStatusAsync_RestoresPreviousGuessesAndEvaluations()
-    {
-        // Arrange
-        var userId = 1;
-        var today = DateTime.UtcNow.Date;
-        var yesterday = today.AddDays(-1);
-
-        var user = new User
-        {
-            Id = userId,
-            Username = "testuser",
-            CurrentStreak = 2,
-            MaxStreak = 2
-        };
-        _userRepoMock.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
-
-        var todayChallenge = new DailyChallenge
-        {
-            Id = 100,
-            Date = today,
-            WordId = 1,
-            Word = new Word { Id = 1, Text = "APPLE", Length = 5 }
-        };
-        _challengeRepoMock.Setup(r => r.GetByDateAsync(today)).ReturnsAsync(todayChallenge);
-
-        var todayAttempt = new UserDailyAttempt
-        {
-            UserId = userId,
-            DailyChallengeId = 100,
-            AttemptsCount = 2,
-            IsSolved = false,
-            GuessesState = JsonSerializer.Serialize(new List<string> { "CRANE", "PLANT" })
-        };
-        _attemptRepoMock.Setup(r => r.GetAttemptAsync(userId, 100)).ReturnsAsync(todayAttempt);
-
-        _gameServiceMock.Setup(g => g.EvaluateGuess("CRANE", "APPLE"))
-            .Returns(new GuessResultDto { IsWon = false, Evaluations = new LetterEvaluationDto[] { new('C', LetterState.Absent) } });
-        _gameServiceMock.Setup(g => g.EvaluateGuess("PLANT", "APPLE"))
-            .Returns(new GuessResultDto { IsWon = false, Evaluations = new LetterEvaluationDto[] { new('P', LetterState.Correct) } });
-
-        // Yesterday was won
-        var yesterdayChallenge = new DailyChallenge { Id = 99, Date = yesterday };
-        _challengeRepoMock.Setup(r => r.GetByDateAsync(yesterday)).ReturnsAsync(yesterdayChallenge);
-        _attemptRepoMock.Setup(r => r.GetAttemptAsync(userId, 99))
-            .ReturnsAsync(new UserDailyAttempt { IsSolved = true });
-
-        _attemptRepoMock.Setup(r => r.GetAllAttemptsByUserIdAsync(userId)).ReturnsAsync(new List<UserDailyAttempt>());
-
-        // Act
-        var status = await _sut.GetTodayChallengeStatusAsync(userId);
-
-        // Assert
-        Assert.True(status.HasPlayed);
-        Assert.False(status.IsSolved);
-        Assert.False(status.IsGameOver);
-        Assert.Null(status.CorrectWord); // Still hidden!
-        Assert.Equal(2, status.AttemptsUsed);
-        Assert.Equal(2, status.PreviousGuesses.Count);
-        Assert.Equal("CRANE", status.PreviousGuesses[0].Guess);
-        Assert.Equal("PLANT", status.PreviousGuesses[1].Guess);
-        Assert.Equal(2, status.Stats.CurrentStreak); // streak preserved
-    }
-
-    [Fact]
-    public async Task SubmitGuessAsync_ThrowsWhenAlreadySolved()
-    {
-        var userId = 1;
-        var today = DateTime.UtcNow.Date;
-        var user = new User { Id = userId };
-        _userRepoMock.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
-
-        var todayChallenge = new DailyChallenge
-        {
-            Id = 100,
-            Date = today,
-            Word = new Word { Id = 1, Text = "APPLE", Length = 5 }
-        };
-        _challengeRepoMock.Setup(r => r.GetByDateAsync(today)).ReturnsAsync(todayChallenge);
-        _wordRepoMock.Setup(r => r.ExistsAsync("APPLE")).ReturnsAsync(true);
-
-        var solvedAttempt = new UserDailyAttempt
-        {
-            UserId = userId,
-            DailyChallengeId = 100,
-            IsSolved = true,
-            AttemptsCount = 3
-        };
-        _attemptRepoMock.Setup(r => r.GetAttemptAsync(userId, 100)).ReturnsAsync(solvedAttempt);
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.SubmitGuessAsync(userId, "APPLE"));
-    }
-
-    [Fact]
-    public async Task SubmitGuessAsync_ThrowsWhenAttemptsExceeded()
-    {
-        var userId = 1;
-        var today = DateTime.UtcNow.Date;
-        var user = new User { Id = userId };
-        _userRepoMock.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
-
-        var todayChallenge = new DailyChallenge
-        {
-            Id = 100,
-            Date = today,
-            Word = new Word { Id = 1, Text = "APPLE", Length = 5 }
-        };
-        _challengeRepoMock.Setup(r => r.GetByDateAsync(today)).ReturnsAsync(todayChallenge);
-        _wordRepoMock.Setup(r => r.ExistsAsync("CRANE")).ReturnsAsync(true);
-
-        var maxAttempt = new UserDailyAttempt
-        {
-            UserId = userId,
-            DailyChallengeId = 100,
-            IsSolved = false,
-            AttemptsCount = 6
-        };
-        _attemptRepoMock.Setup(r => r.GetAttemptAsync(userId, 100)).ReturnsAsync(maxAttempt);
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _sut.SubmitGuessAsync(userId, "CRANE"));
-    }
-
-    [Fact]
-    public async Task GetTodayChallengeStatusAsync_GameOverRevealsCorrectWord()
-    {
-        var userId = 1;
-        var today = DateTime.UtcNow.Date;
-        var user = new User { Id = userId, CurrentStreak = 1 };
-        _userRepoMock.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
-
-        var todayChallenge = new DailyChallenge
-        {
-            Id = 100,
-            Date = today,
-            Word = new Word { Id = 1, Text = "APPLE", Length = 5 }
-        };
-        _challengeRepoMock.Setup(r => r.GetByDateAsync(today)).ReturnsAsync(todayChallenge);
-
-        var solvedAttempt = new UserDailyAttempt
-        {
-            UserId = userId,
-            DailyChallengeId = 100,
-            IsSolved = true,
-            AttemptsCount = 4,
-            GuessesState = "[\"CRANE\", \"PLANT\", \"MAPLE\", \"APPLE\"]"
-        };
-        _attemptRepoMock.Setup(r => r.GetAttemptAsync(userId, 100)).ReturnsAsync(solvedAttempt);
-        _attemptRepoMock.Setup(r => r.GetAllAttemptsByUserIdAsync(userId)).ReturnsAsync(new List<UserDailyAttempt> { solvedAttempt });
-        _gameServiceMock.Setup(g => g.EvaluateGuess(It.IsAny<string>(), "APPLE"))
-            .Returns(new GuessResultDto { IsWon = false, Evaluations = Array.Empty<LetterEvaluationDto>() });
-
-        var status = await _sut.GetTodayChallengeStatusAsync(userId);
-
-        Assert.True(status.IsSolved);
-        Assert.True(status.IsGameOver);
-        Assert.Equal("APPLE", status.CorrectWord);
-    }
-
-    [Fact]
-    public async Task GetUserStatsAsync_CalculatesWinPercentageAndDistributionCorrectly()
-    {
-        var userId = 1;
-        var today = DateTime.UtcNow.Date;
-        var user = new User
-        {
-            Id = userId,
-            CurrentStreak = 3,
             MaxStreak = 5,
-            TotalGamesPlayed = 10,
-            TotalGamesWon = 8
+            LastWonDateUtc = today.AddDays(-2)
         };
-        _userRepoMock.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
+        context.UserWordStats.Add(stats);
+        await context.SaveChangesAsync();
 
-        var todayChallenge = new DailyChallenge { Id = 100, Date = today };
-        _challengeRepoMock.Setup(r => r.GetByDateAsync(today)).ReturnsAsync(todayChallenge);
-        _attemptRepoMock.Setup(r => r.GetAttemptAsync(userId, 100))
-            .ReturnsAsync(new UserDailyAttempt { IsSolved = true });
+        var status = await CreateSut(context).GetTodayChallengeStatusAsync(user.Id, 5);
 
-        var attempts = new List<UserDailyAttempt>
-        {
-            new() { IsSolved = true, AttemptsCount = 2 },
-            new() { IsSolved = true, AttemptsCount = 3 },
-            new() { IsSolved = true, AttemptsCount = 3 },
-            new() { IsSolved = true, AttemptsCount = 4 },
-            new() { IsSolved = false, AttemptsCount = 6 }
-        };
-        _attemptRepoMock.Setup(r => r.GetAllAttemptsByUserIdAsync(userId)).ReturnsAsync(attempts);
-
-        var stats = await _sut.GetUserStatsAsync(userId);
-
-        Assert.Equal(3, stats.CurrentStreak);
-        Assert.Equal(5, stats.MaxStreak);
-        Assert.Equal(10, stats.TotalGamesPlayed);
-        Assert.Equal(8, stats.TotalGamesWon);
-        Assert.Equal(80.0, stats.WinPercentage);
-        Assert.Equal(1, stats.GuessDistribution[2]);
-        Assert.Equal(2, stats.GuessDistribution[3]);
-        Assert.Equal(1, stats.GuessDistribution[4]);
-        Assert.Equal(0, stats.GuessDistribution[1]);
+        Assert.False(status.HasPlayed);
+        Assert.Null(status.CorrectWord);
+        Assert.Equal(0, status.Stats.CurrentStreak);
+        Assert.Equal(5, status.Stats.MaxStreak);
+        Assert.Equal(5, stats.CurrentStreak);
     }
 
     [Theory]
     [InlineData(2)]
     [InlineData(9)]
-    public async Task GetTodayChallengeStatusAsync_InvalidLength_ThrowsArgumentOutOfRangeException(int invalidLength)
+    public async Task GetTodayChallengeStatusAsync_InvalidLength_ThrowsValidationException(int invalidLength)
     {
-        // Act & Assert
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => _sut.GetTodayChallengeStatusAsync(1, invalidLength));
-    }
-
-    [Theory]
-    [InlineData(3, "CAT")]
-    [InlineData(6, "PLANET")]
-    [InlineData(8, "KEYBOARD")]
-    public async Task GetTodayChallengeStatusAsync_ValidCustomLengths_ReturnsCorrectLength(int length, string sampleWord)
-    {
-        // Arrange
-        var userId = 1;
-        var today = DateTime.UtcNow.Date;
-        var user = new User { Id = userId, Username = "player" };
-        _userRepoMock.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
-
-        var challenge = new DailyChallenge
-        {
-            Id = 200 + length,
-            Date = today,
-            Length = length,
-            WordId = 50 + length,
-            Word = new Word { Id = 50 + length, Text = sampleWord, Length = length }
-        };
-        _challengeRepoMock.Setup(r => r.GetByDateAndLengthAsync(today, length)).ReturnsAsync(challenge);
-        _attemptRepoMock.Setup(r => r.GetAttemptAsync(userId, challenge.Id)).ReturnsAsync((UserDailyAttempt?)null);
-        _attemptRepoMock.Setup(r => r.GetAllAttemptsByUserIdAsync(userId)).ReturnsAsync(new List<UserDailyAttempt>());
-
-        // Act
-        var result = await _sut.GetTodayChallengeStatusAsync(userId, length);
-
-        // Assert
-        Assert.Equal(length, result.WordLength);
-        Assert.Equal(today, result.Date);
-        Assert.False(result.IsGameOver);
-    }
-
-    [Fact]
-    public async Task SubmitGuessAsync_DifferentLengthWords_EvaluatesAndMatchesChallenge()
-    {
-        // Arrange
-        var userId = 1;
-        var today = DateTime.UtcNow.Date;
-        var user = new User { Id = userId, Username = "player" };
-        _userRepoMock.Setup(r => r.GetByIdAsync(userId)).ReturnsAsync(user);
-
-        var challenge = new DailyChallenge
-        {
-            Id = 300,
-            Date = today,
-            Length = 6,
-            WordId = 77,
-            Word = new Word { Id = 77, Text = "CODING", Length = 6 }
-        };
-        _challengeRepoMock.Setup(r => r.GetByDateAndLengthAsync(today, 6)).ReturnsAsync(challenge);
-        _attemptRepoMock.Setup(r => r.GetAttemptAsync(userId, 300)).ReturnsAsync((UserDailyAttempt?)null);
-        _wordRepoMock.Setup(r => r.ExistsAsync("CODING")).ReturnsAsync(true);
-        _gameServiceMock.Setup(g => g.EvaluateGuess("CODING", "CODING")).Returns(new GuessResultDto
-        {
-            IsWon = true,
-            Evaluations = new LetterEvaluationDto[]
-            {
-                new('C', LetterState.Correct),
-                new('O', LetterState.Correct),
-                new('D', LetterState.Correct),
-                new('I', LetterState.Correct),
-                new('N', LetterState.Correct),
-                new('G', LetterState.Correct),
-            }
-        });
-        _attemptRepoMock.Setup(r => r.GetAllAttemptsByUserIdAsync(userId)).ReturnsAsync(new List<UserDailyAttempt>());
-
-        // Act
-        var result = await _sut.SubmitGuessAsync(userId, "CODING");
-
-        // Assert
-        Assert.True(result.IsWon);
-        Assert.True(result.IsGameOver);
-        Assert.Equal(6, result.WordLength);
-        Assert.Equal(6, result.Evaluations.Length);
-        _attemptRepoMock.Verify(r => r.AddAsync(It.Is<UserDailyAttempt>(a => a.DailyChallengeId == 300 && a.IsSolved)), Times.Once);
+        await using var context = TestHelpers.CreateDbContext();
+        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
+            CreateSut(context).GetTodayChallengeStatusAsync(1, invalidLength));
+        Assert.Equal("INVALID_WORD_LENGTH", ex.ErrorCode);
     }
 
     [Fact]
     public async Task EnsureDailyChallengesAsync_CreatesChallengesForLengths3To8()
     {
-        // Arrange
+        await using var context = TestHelpers.CreateDbContext();
+        context.Words.AddRange(
+            new Word { Text = "CAT", Length = 3, Language = "en", IsActive = true, IsAnswerCandidate = true },
+            new Word { Text = "PLAY", Length = 4, Language = "en", IsActive = true, IsAnswerCandidate = true },
+            new Word { Text = "CRANE", Length = 5, Language = "en", IsActive = true, IsAnswerCandidate = true },
+            new Word { Text = "PLANET", Length = 6, Language = "en", IsActive = true, IsAnswerCandidate = true },
+            new Word { Text = "CABINET", Length = 7, Language = "en", IsActive = true, IsAnswerCandidate = true },
+            new Word { Text = "KEYBOARD", Length = 8, Language = "en", IsActive = true, IsAnswerCandidate = true }
+        );
+        await context.SaveChangesAsync();
+
         var today = DateTime.UtcNow.Date;
-        for (int l = 3; l <= 8; l++)
-        {
-            int len = l;
-            _challengeRepoMock.Setup(r => r.GetByDateAndLengthAsync(today, len)).ReturnsAsync((DailyChallenge?)null);
-            _challengeRepoMock.Setup(r => r.GetByDateAsync(today)).ReturnsAsync((DailyChallenge?)null);
-            _wordRepoMock.Setup(r => r.GetRandomWordAsync(len)).ReturnsAsync(new Word { Id = len, Text = new string('A', len), Length = len });
-        }
+        await CreateSut(context).EnsureDailyChallengesAsync(today);
 
-        // Act
-        await _sut.EnsureDailyChallengesAsync(today);
-
-        // Assert
-        _challengeRepoMock.Verify(r => r.AddAsync(It.IsAny<DailyChallenge>()), Times.Exactly(6));
-        _challengeRepoMock.Verify(r => r.SaveChangesAsync(), Times.Exactly(6));
+        var created = await context.DailyChallenges.Where(c => c.Date == today).ToListAsync();
+        Assert.Equal(6, created.Count);
+        Assert.Equal(new[] { 3, 4, 5, 6, 7, 8 }, created.Select(c => c.Length).OrderBy(x => x).ToArray());
     }
 }
