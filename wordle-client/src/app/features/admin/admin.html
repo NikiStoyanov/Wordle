@@ -1,0 +1,523 @@
+<div class="admin-container">
+  <div class="admin-header">
+    <div>
+      <h2>Admin Panel</h2>
+      <p class="subtitle">Manage users, dictionary words, daily challenges, and multiplayer rooms.</p>
+    </div>
+    <button type="button" class="btn btn-secondary" (click)="refreshActiveTab()">Refresh</button>
+  </div>
+
+  @if (errorMessage()) {
+    <div class="notice notice-error" role="alert">{{ errorMessage() }}</div>
+  }
+  @if (successMessage()) {
+    <div class="notice notice-success" role="status">{{ successMessage() }}</div>
+  }
+
+  <nav class="tab-bar" aria-label="Admin sections">
+    <button
+      type="button"
+      class="tab-btn"
+      [class.active]="activeTab() === 'overview'"
+      (click)="selectTab('overview')"
+    >
+      Overview
+    </button>
+    <button
+      type="button"
+      class="tab-btn"
+      [class.active]="activeTab() === 'users'"
+      (click)="selectTab('users')"
+    >
+      Users
+    </button>
+    <button
+      type="button"
+      class="tab-btn"
+      [class.active]="activeTab() === 'dictionary'"
+      (click)="selectTab('dictionary')"
+    >
+      Dictionary
+    </button>
+    <button
+      type="button"
+      class="tab-btn"
+      [class.active]="activeTab() === 'challenges'"
+      (click)="selectTab('challenges')"
+    >
+      Daily Challenges
+    </button>
+    <button
+      type="button"
+      class="tab-btn"
+      [class.active]="activeTab() === 'matches'"
+      (click)="selectTab('matches')"
+    >
+      Matches
+    </button>
+  </nav>
+
+  @if (activeTab() === 'overview') {
+    <section class="panel-section">
+      @if (dashboardLoading()) {
+        <p class="loading-text">Loading metrics...</p>
+      } @else if (dashboard(); as d) {
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Active Users</span>
+            <span class="kpi-value">{{ d.activeUsers }}</span>
+            <span class="kpi-sub">{{ d.totalUsers }} total ({{ d.deletedUsers }} deleted)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Admins</span>
+            <span class="kpi-value">{{ d.adminUsers }}</span>
+            <span class="kpi-sub">Active administrator account(s)</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Dictionary Words</span>
+            <span class="kpi-value">{{ d.activeWords }}</span>
+            <span class="kpi-sub">{{ d.answerCandidateWords }} answer candidates / {{ d.totalWords }} total</span>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Games &amp; Matches</span>
+            <span class="kpi-value">{{ d.totalDailyAttempts + d.totalPracticeGames }}</span>
+            <span class="kpi-sub">
+              {{ d.totalDailyAttempts }} daily · {{ d.totalPracticeGames }} practice · {{ d.activeMultiplayerMatches }} active rooms
+            </span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Dictionary Breakdown by Length (EN)</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Length</th>
+                  <th>Total Words</th>
+                  <th>Active Words</th>
+                  <th>Answer Candidates</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of d.wordsByLength; track row.length) {
+                  <tr>
+                    <td><strong>{{ row.length }} letters</strong></td>
+                    <td>{{ row.totalWords }}</td>
+                    <td>{{ row.activeWords }}</td>
+                    <td>{{ row.answerCandidates }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    </section>
+  }
+
+  @if (activeTab() === 'users') {
+    <section class="panel-section card">
+      <div class="toolbar">
+        <input
+          type="text"
+          class="input-control"
+          placeholder="Search username..."
+          [(ngModel)]="userSearch"
+          (keyup.enter)="searchUsers()"
+        />
+        <label class="checkbox-label">
+          <input type="checkbox" [(ngModel)]="includeDeletedUsers" (change)="searchUsers()" />
+          Include deleted
+        </label>
+        <button type="button" class="btn btn-primary" (click)="searchUsers()">Search</button>
+      </div>
+
+      @if (usersLoading()) {
+        <p class="loading-text">Loading users...</p>
+      } @else if (usersResult(); as res) {
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Username</th>
+                <th>Role</th>
+                <th>Played / Won / Streak</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (u of res.items; track u.id) {
+                <tr [class.row-muted]="u.isDeleted">
+                  <td>{{ u.id }}</td>
+                  <td><strong>{{ u.username }}</strong></td>
+                  <td>
+                    <span class="badge" [class.badge-admin]="u.role === 'Admin'">{{ u.role }}</span>
+                  </td>
+                  <td>{{ u.totalGamesPlayed }} / {{ u.totalGamesWon }} / {{ u.maxStreak }}</td>
+                  <td>
+                    <span class="badge" [class.badge-danger]="u.isDeleted">
+                      {{ u.isDeleted ? 'Deleted' : 'Active' }}
+                    </span>
+                  </td>
+                  <td class="actions-cell">
+                    @if (!u.isDeleted) {
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-secondary"
+                        [disabled]="u.id === currentUser()?.id"
+                        (click)="toggleUserRole(u)"
+                      >
+                        {{ u.role === 'Admin' ? 'Demote' : 'Make Admin' }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-danger"
+                        [disabled]="u.id === currentUser()?.id"
+                        (click)="softDeleteUser(u)"
+                      >
+                        Delete
+                      </button>
+                    } @else {
+                      <button type="button" class="btn btn-sm btn-primary" (click)="restoreUser(u)">
+                        Restore
+                      </button>
+                    }
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="6" class="empty-cell">No users found.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pagination">
+          <span>Page {{ res.page }} of {{ res.totalPages || 1 }} ({{ res.totalCount }} users)</span>
+          <div class="page-actions">
+            <button
+              type="button"
+              class="btn btn-sm btn-secondary"
+              [disabled]="res.page <= 1"
+              (click)="changeUsersPage(res.page - 1)"
+            >
+              Prev
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-secondary"
+              [disabled]="res.page >= res.totalPages"
+              (click)="changeUsersPage(res.page + 1)"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      }
+    </section>
+  }
+
+  @if (activeTab() === 'dictionary') {
+    <section class="panel-section">
+      <div class="card add-form-card">
+        <h3>Add New Word</h3>
+        <div class="toolbar">
+          <input
+            type="text"
+            class="input-control uppercase-input"
+            placeholder="Word (3-8 letters)"
+            maxlength="8"
+            [(ngModel)]="newWordText"
+            (keyup.enter)="addWord()"
+          />
+          <label class="checkbox-label">
+            <input type="checkbox" [(ngModel)]="newWordActive" /> Active
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" [(ngModel)]="newWordCandidate" /> Answer candidate
+          </label>
+          <button type="button" class="btn btn-primary" (click)="addWord()">Add Word</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <input
+            type="text"
+            class="input-control"
+            placeholder="Filter word prefix..."
+            [(ngModel)]="wordSearch"
+            (keyup.enter)="searchWords()"
+          />
+          <select class="input-control select-sm" [(ngModel)]="wordLengthFilter" (change)="searchWords()">
+            <option [ngValue]="null">All lengths</option>
+            @for (len of wordLengths; track len) {
+              <option [ngValue]="len">{{ len }} letters</option>
+            }
+          </select>
+          <select class="input-control select-sm" [(ngModel)]="wordActiveFilter" (change)="searchWords()">
+            <option value="all">All statuses</option>
+            <option value="active">Active only</option>
+            <option value="inactive">Inactive only</option>
+          </select>
+          <select class="input-control select-sm" [(ngModel)]="wordCandidateFilter" (change)="searchWords()">
+            <option value="all">All word types</option>
+            <option value="candidates">Answer candidates</option>
+          </select>
+          <button type="button" class="btn btn-primary" (click)="searchWords()">Filter</button>
+        </div>
+
+        @if (wordsLoading()) {
+          <p class="loading-text">Loading words...</p>
+        } @else if (wordsResult(); as res) {
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Word</th>
+                  <th>Length</th>
+                  <th>Active</th>
+                  <th>Answer Candidate</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (w of res.items; track w.id) {
+                  <tr>
+                    <td><code>{{ w.text }}</code></td>
+                    <td>{{ w.length }}</td>
+                    <td>
+                      <button
+                        type="button"
+                        class="btn btn-sm"
+                        [class.btn-success]="w.isActive"
+                        [class.btn-secondary]="!w.isActive"
+                        (click)="toggleWordActive(w)"
+                      >
+                        {{ w.isActive ? 'Active' : 'Inactive' }}
+                      </button>
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        class="btn btn-sm"
+                        [class.btn-success]="w.isAnswerCandidate"
+                        [class.btn-secondary]="!w.isAnswerCandidate"
+                        (click)="toggleWordCandidate(w)"
+                      >
+                        {{ w.isAnswerCandidate ? 'Candidate' : 'Guess Only' }}
+                      </button>
+                    </td>
+                    <td>
+                      <button type="button" class="btn btn-sm btn-danger" (click)="deleteWord(w)">
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="5" class="empty-cell">No matching words found.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <div class="pagination">
+            <span>Page {{ res.page }} of {{ res.totalPages || 1 }} ({{ res.totalCount }} words)</span>
+            <div class="page-actions">
+              <button
+                type="button"
+                class="btn btn-sm btn-secondary"
+                [disabled]="res.page <= 1"
+                (click)="changeWordsPage(res.page - 1)"
+              >
+                Prev
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-secondary"
+                [disabled]="res.page >= res.totalPages"
+                (click)="changeWordsPage(res.page + 1)"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    </section>
+  }
+
+  @if (activeTab() === 'challenges') {
+    <section class="panel-section">
+      <div class="card add-form-card">
+        <h3>Daily Challenge Date &amp; Override</h3>
+        <div class="toolbar">
+          <input type="date" class="input-control select-sm" [(ngModel)]="challengeDate" (change)="loadDailyChallenges()" />
+          <button type="button" class="btn btn-secondary" (click)="loadDailyChallenges()">Load</button>
+          <button type="button" class="btn btn-secondary" (click)="generateChallenges()">
+            Generate Missing for Date
+          </button>
+        </div>
+        <div class="toolbar override-row">
+          <select class="input-control select-sm" [(ngModel)]="overrideLength">
+            @for (len of wordLengths; track len) {
+              <option [ngValue]="len">{{ len }} letters</option>
+            }
+          </select>
+          <input
+            type="text"
+            class="input-control uppercase-input"
+            placeholder="Override word..."
+            maxlength="8"
+            [(ngModel)]="overrideWordText"
+            (keyup.enter)="setDailyChallenge()"
+          />
+          <button type="button" class="btn btn-primary" (click)="setDailyChallenge()">
+            Set Challenge
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        @if (challengesLoading()) {
+          <p class="loading-text">Loading challenges...</p>
+        } @else {
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Length</th>
+                  <th>Target Word</th>
+                  <th>Attempts</th>
+                  <th>Solved</th>
+                  <th>Solve Rate</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (ch of challenges(); track ch.id) {
+                  <tr>
+                    <td><strong>{{ ch.length }} letters</strong></td>
+                    <td><code>{{ ch.wordText }}</code></td>
+                    <td>{{ ch.attemptsCount }}</td>
+                    <td>{{ ch.solvedCount }}</td>
+                    <td>{{ formatSolveRate(ch.attemptsCount, ch.solvedCount) }}</td>
+                    <td>
+                      <button type="button" class="btn btn-sm btn-secondary" (click)="prefillChallenge(ch)">
+                        Edit
+                      </button>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="6" class="empty-cell">
+                      No daily challenges exist for {{ challengeDate }} yet. Use "Generate Missing for Date" above.
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    </section>
+  }
+
+  @if (activeTab() === 'matches') {
+    <section class="panel-section card">
+      <div class="toolbar">
+        <select class="input-control select-sm" [(ngModel)]="matchStatusFilter" (change)="filterMatches()">
+          <option value="">All statuses</option>
+          <option value="Waiting">Waiting</option>
+          <option value="InProgress">In Progress</option>
+          <option value="Finished">Finished</option>
+          <option value="Cancelled">Cancelled</option>
+        </select>
+        <button type="button" class="btn btn-primary" (click)="filterMatches()">Filter</button>
+      </div>
+
+      @if (matchesLoading()) {
+        <p class="loading-text">Loading matches...</p>
+      } @else if (matchesResult(); as res) {
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Room</th>
+                <th>Length</th>
+                <th>Status</th>
+                <th>Host</th>
+                <th>Guest</th>
+                <th>Word</th>
+                <th>Created (UTC)</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (m of res.items; track m.roomCode) {
+                <tr>
+                  <td><code>{{ m.roomCode }}</code></td>
+                  <td>{{ m.wordLength }}</td>
+                  <td>
+                    <span
+                      class="badge"
+                      [class.badge-admin]="m.status === 'InProgress' || m.status === 'Waiting'"
+                      [class.badge-danger]="m.status === 'Cancelled'"
+                    >
+                      {{ m.status }}
+                    </span>
+                  </td>
+                  <td>{{ m.hostUsername }}</td>
+                  <td>{{ m.guestUsername || '—' }}</td>
+                  <td><code>{{ m.targetWord }}</code></td>
+                  <td>{{ m.createdAtUtc | date: 'short' }}</td>
+                  <td>
+                    @if (m.status === 'Waiting' || m.status === 'InProgress') {
+                      <button type="button" class="btn btn-sm btn-danger" (click)="cancelMatch(m)">
+                        Cancel Match
+                      </button>
+                    } @else {
+                      <span class="muted-dash">—</span>
+                    }
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="8" class="empty-cell">No multiplayer matches found.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pagination">
+          <span>Page {{ res.page }} of {{ res.totalPages || 1 }} ({{ res.totalCount }} matches)</span>
+          <div class="page-actions">
+            <button
+              type="button"
+              class="btn btn-sm btn-secondary"
+              [disabled]="res.page <= 1"
+              (click)="changeMatchesPage(res.page - 1)"
+            >
+              Prev
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-secondary"
+              [disabled]="res.page >= res.totalPages"
+              (click)="changeMatchesPage(res.page + 1)"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      }
+    </section>
+  }
+</div>

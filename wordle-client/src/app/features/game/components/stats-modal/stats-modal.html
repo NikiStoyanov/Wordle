@@ -1,0 +1,82 @@
+<div class="modal-backdrop" (click)="close()">
+  <div class="modal-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="stats-title">
+    <div class="modal-header">
+      <h3 id="stats-title">Statistics</h3>
+      <button class="close-btn" (click)="close()" aria-label="Close">✕</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="length-tabs" role="tablist" aria-label="Stats by word length">
+        @for (len of availableLengths; track len) {
+          <button
+            type="button"
+            class="tab-btn"
+            [class.active]="selectedLength() === len"
+            (click)="selectLength(len)"
+          >
+            {{ len }}L
+          </button>
+        }
+      </div>
+
+      @if (isLoading()) {
+        <div class="loading-state">Loading statistics...</div>
+      } @else {
+        <div class="stats-row">
+          <div class="stat-item">
+            <span class="stat-value">{{ activeStats().totalGamesPlayed }}</span>
+            <span class="stat-label">Played</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-value">{{ activeStats().winPercentage }}</span>
+            <span class="stat-label">Win %</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-value">{{ activeStats().currentStreak }}</span>
+            <span class="stat-label">Current Streak</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-value">{{ activeStats().maxStreak }}</span>
+            <span class="stat-label">Max Streak</span>
+          </div>
+        </div>
+
+        <h4 class="section-title">Guess Distribution ({{ selectedLength() }} Letters)</h4>
+        <div class="distribution-list">
+          @for (row of distributionRows(); track row.attempt) {
+            <div class="dist-row">
+              <span class="dist-label">{{ row.attempt }}</span>
+              <div class="dist-bar-wrap">
+                <div
+                  class="dist-bar"
+                  [class.highlight]="row.isHighlighted"
+                  [class.zero]="row.count === 0"
+                  [style.width.%]="row.widthPercent"
+                >
+                  {{ row.count }}
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+
+        <div class="modal-footer-actions">
+          <div class="countdown-box">
+            <span class="countdown-label">Next Wordle</span>
+            <span class="countdown-timer">{{ countdown() }}</span>
+          </div>
+
+          @if (canShare()) {
+            <button type="button" class="share-btn" (click)="shareResult()">
+              @if (copiedToast()) {
+                ✓ Copied!
+              } @else {
+                Share 📤
+              }
+            </button>
+          }
+        </div>
+      }
+    </div>
+  </div>
+</div>

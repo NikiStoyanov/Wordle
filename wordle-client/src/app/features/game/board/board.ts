@@ -1,6 +1,7 @@
 import {
   Component,
   HostListener,
+  OnDestroy,
   OnInit,
   computed,
   effect,
@@ -9,13 +10,17 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
+  LetterEvaluation,
   LetterState,
+  PreviousGuessDto,
   Row,
   mapServerStateToLetterState,
 } from '../../../core/models/game';
 import { GameService } from '../../../core/services/game.service';
 import { AuthService } from '../../../core/services/auth.service';
-import { SettingsService, WordLength } from '../../../core/services/settings.service';
+import { GameMode, SettingsService, WordLength } from '../../../core/services/settings.service';
+import { GuestProgressService } from '../../../core/services/guest-progress.service';
+import { I18nService } from '../../../core/services/i18n.service';
 
 @Component({
   selector: 'app-board',
@@ -24,14 +29,19 @@ import { SettingsService, WordLength } from '../../../core/services/settings.ser
   styleUrl: './board.css',
   templateUrl: './board.html',
 })
-export class Board implements OnInit {
+export class Board implements OnInit, OnDestroy {
   private readonly MAX_ROWS = 6;
 
   private readonly gameService = inject(GameService);
   readonly authService = inject(AuthService);
   readonly settingsService = inject(SettingsService);
+  private readonly guestProgress = inject(GuestProgressService);
+  readonly i18n = inject(I18nService);
 
   readonly wordLength = computed(() => this.settingsService.wordLength());
+  readonly gameMode = computed(() => this.settingsService.gameMode());
+  readonly hardMode = computed(() => this.settingsService.hardMode());
+  readonly keyboardLayout = computed(() => this.i18n.keyboardLayout());
   readonly availableLengths = this.settingsService.availableLengths;
 
   boardState: Row[] = [];
@@ -43,36 +53,93 @@ export class Board implements OnInit {
   readonly isWon = signal(false);
   readonly toastMessage = signal<string | null>(null);
   readonly isShakingRow = signal<number | null>(null);
+  readonly revealingRow = signal<number | null>(null);
+  readonly winningRow = signal<number | null>(null);
+  readonly practiceSessionId = signal<string | null>(null);
+  readonly revealedAnswer = signal<string | null>(null);
 
   readonly keyboardStates = new Map<string, LetterState>();
 
-  private toastTimeout: any;
+  private currentDailyDateIso: string = new Date().toISOString().slice(0, 10);
+  private toastTimeout: ReturnType<typeof setTimeout> | undefined;
+  private shakeTimeout: ReturnType<typeof setTimeout> | undefined;
+  private revealTimeout: ReturnType<typeof setTimeout> | undefined;
+  private statsOpenTimeout: ReturnType<typeof setTimeout> | undefined;
+  private activeLoadVersion = 0;
+  private previousAuthState: boolean;
+  private previousGameMode: GameMode;
 
   constructor() {
+    this.previousAuthState = this.authService.isAuthenticated();
+    this.previousGameMode = this.gameMode();
     this.initializeBoard(this.wordLength());
 
     effect(() => {
       const len = this.wordLength();
-      if (this.boardState.length > 0 && this.boardState[0].tiles.length !== len) {
-        this.handleWordLengthChange(len);
+      const mode = this.gameMode();
+      const isAuth = this.authService.isAuthenticated();
+
+      const lengthChanged = this.boardState.length > 0 && this.boardState[0].tiles.length !== len;
+      const modeChanged = mode !== this.previousGameMode;
+      const authChanged = isAuth !== this.previousAuthState;
+
+      this.previousGameMode = mode;
+      this.previousAuthState = isAuth;
+
+      if (lengthChanged || modeChanged || authChanged) {
+        this.handleBoardReset(len, mode, isAuth);
       }
     });
   }
 
   ngOnInit(): void {
-    if (this.authService.isAuthenticated()) {
-      this.loadTodayChallenge(this.wordLength());
-    }
+    this.loadActiveGame(this.wordLength(), this.gameMode(), this.authService.isAuthenticated());
+  }
+
+  ngOnDestroy(): void {
+    this.clearTimers();
+    this.gameService.activeGameInProgress.set(false);
   }
 
   setWordLength(length: WordLength): void {
+    if (this.wordLength() === length) {
+      return;
+    }
     this.settingsService.setWordLength(length);
-    this.handleWordLengthChange(length);
+    this.handleBoardReset(length, this.gameMode(), this.authService.isAuthenticated());
+  }
+
+  setGameMode(mode: GameMode): void {
+    if (this.gameMode() === mode) {
+      return;
+    }
+    this.settingsService.setGameMode(mode);
+    this.previousGameMode = mode;
+    this.handleBoardReset(this.wordLength(), mode, this.authService.isAuthenticated());
+  }
+
+  startNewPracticeGame(): void {
+    if (this.isLoading()) return;
+    const len = this.wordLength();
+    this.guestProgress.setPracticeSessionId(len, null);
+    this.resetBoardUi(len);
+    this.beginNewPracticeSession(len, ++this.activeLoadVersion);
   }
 
   @HostListener('window:keydown', ['$event'])
   handleKeyboardEvent(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+
+    if (
+      this.settingsService.isSettingsModalOpen() ||
+      this.settingsService.isStatsModalOpen() ||
+      this.settingsService.isHowToPlayModalOpen()
+    ) {
+      if (event.key === 'Escape') {
+        this.settingsService.closeAllModals();
+      }
       return;
     }
 
@@ -90,11 +157,15 @@ export class Board implements OnInit {
 
     if (key === 'Enter') {
       event.preventDefault();
+      if (this.isGameOver() && this.gameMode() === 'daily') {
+        this.settingsService.openStats();
+        return;
+      }
       this.onKeyPress('ENTER');
     } else if (key === 'Backspace' || key === 'Delete') {
       event.preventDefault();
       this.onKeyPress('DEL');
-    } else if (/^[a-zA-Z]$/.test(key)) {
+    } else if (this.keyboardLayout().letterPattern.test(key)) {
       event.preventDefault();
       this.onKeyPress(key.toUpperCase());
     }
@@ -109,8 +180,8 @@ export class Board implements OnInit {
       this.submitGuess();
     } else if (key === 'DEL') {
       this.deleteLetter();
-    } else if (/^[A-Z]$/.test(key)) {
-      this.addLetter(key);
+    } else if (this.keyboardLayout().letterPattern.test(key)) {
+      this.addLetter(key.toUpperCase());
     }
   }
 
@@ -118,18 +189,28 @@ export class Board implements OnInit {
     return this.keyboardStates.get(key) || '';
   }
 
-  private handleWordLengthChange(length: number): void {
+  private handleBoardReset(length: number, mode: GameMode, isAuthenticated: boolean): void {
+    this.resetBoardUi(length);
+    this.loadActiveGame(length, mode, isAuthenticated);
+  }
+
+  private resetBoardUi(length: number): void {
+    this.activeLoadVersion++;
+    this.clearTimers();
     this.keyboardStates.clear();
     this.currentRowIndex = 0;
     this.currentTileIndex = 0;
+    this.isLoading.set(false);
     this.isGameOver.set(false);
     this.isWon.set(false);
     this.toastMessage.set(null);
+    this.isShakingRow.set(null);
+    this.revealingRow.set(null);
+    this.winningRow.set(null);
+    this.practiceSessionId.set(null);
+    this.revealedAnswer.set(null);
+    this.gameService.activeGameInProgress.set(false);
     this.initializeBoard(length);
-
-    if (this.authService.isAuthenticated()) {
-      this.loadTodayChallenge(length);
-    }
   }
 
   private initializeBoard(length: number): void {
@@ -168,17 +249,9 @@ export class Board implements OnInit {
 
     const targetLength = this.wordLength();
 
-    // 1. Client-side length validation
     if (this.currentTileIndex !== targetLength) {
       this.triggerRowShake(this.currentRowIndex);
       this.showToast('Not enough letters');
-      return;
-    }
-
-    // 2. Auth check - Daily Challenge requires login
-    if (!this.authService.isAuthenticated()) {
-      this.triggerRowShake(this.currentRowIndex);
-      this.showToast('Please log in or sign up to play the daily challenge!');
       return;
     }
 
@@ -186,44 +259,372 @@ export class Board implements OnInit {
       .map((t) => t.letter)
       .join('');
 
-    this.isLoading.set(true);
+    if (this.gameMode() === 'practice') {
+      this.submitPracticeGuess(currentWord, targetLength);
+      return;
+    }
 
-    this.gameService.submitGuess(currentWord, targetLength).subscribe({
+    if (this.authService.isAuthenticated()) {
+      this.submitAuthenticatedDailyGuess(currentWord, targetLength);
+    } else {
+      this.submitGuestDailyGuess(currentWord, targetLength);
+    }
+  }
+
+  private submitAuthenticatedDailyGuess(word: string, targetLength: number): void {
+    this.isLoading.set(true);
+    this.gameService.submitGuess(word, targetLength, 'en', this.hardMode()).subscribe({
       next: (result) => {
+        this.handleGuessEvaluated(
+          targetLength,
+          result.evaluations,
+          result.isWon,
+          result.isGameOver,
+          result.attemptsUsed,
+          result.correctWord ?? null,
+          true
+        );
+      },
+      error: (err) => this.handleGuessError(err),
+    });
+  }
+
+  private submitGuestDailyGuess(word: string, targetLength: number): void {
+    const previousGuesses = this.boardState
+      .slice(0, this.currentRowIndex)
+      .map((row) => row.tiles.map((t) => t.letter).join(''))
+      .filter((g) => g.length === targetLength);
+
+    this.isLoading.set(true);
+    this.gameService
+      .submitGuestGuess({
+        guess: word,
+        length: targetLength,
+        language: 'en',
+        hardMode: this.hardMode(),
+        previousGuesses,
+      })
+      .subscribe({
+        next: (result) => {
+          this.handleGuessEvaluated(
+            targetLength,
+            result.evaluations,
+            result.isWon,
+            result.isGameOver,
+            result.attemptsUsed,
+            result.correctWord ?? null,
+            true
+          );
+          this.persistGuestDailyState(targetLength, result.isWon, result.isGameOver, result.attemptsUsed, result.correctWord ?? null);
+        },
+        error: (err) => this.handleGuessError(err),
+      });
+  }
+
+  private submitPracticeGuess(word: string, targetLength: number): void {
+    const sessionId = this.practiceSessionId();
+    if (!sessionId) {
+      this.showToast('Starting practice session...');
+      return;
+    }
+
+    this.isLoading.set(true);
+    this.gameService
+      .submitPracticeGuess(sessionId, { guess: word, hardMode: this.hardMode() })
+      .subscribe({
+        next: (result) => {
+          this.handleGuessEvaluated(
+            targetLength,
+            result.evaluations,
+            result.isWon,
+            result.isGameOver,
+            result.attemptsUsed,
+            result.correctWord ?? null,
+            false
+          );
+        },
+        error: (err) => this.handleGuessError(err),
+      });
+  }
+
+  private handleGuessEvaluated(
+    targetLength: number,
+    evaluations: LetterEvaluation[],
+    isWon: boolean,
+    isGameOver: boolean,
+    attemptsUsed: number,
+    correctWord: string | null,
+    isDailyMode: boolean
+  ): void {
+    this.isLoading.set(false);
+    const evaluatedRow = this.currentRowIndex;
+
+    evaluations.forEach((evalItem, index) => {
+      if (index < targetLength) {
+        const state = mapServerStateToLetterState(evalItem.state);
+        this.boardState[evaluatedRow].tiles[index].state = state;
+        this.updateKeyboardState(evalItem.letter, state);
+      }
+    });
+
+    this.triggerRowReveal(evaluatedRow, targetLength, isWon);
+
+    if (isWon) {
+      this.isWon.set(true);
+      this.isGameOver.set(true);
+      this.revealedAnswer.set(correctWord);
+      this.showToast(this.getWinPraise(attemptsUsed), 3500);
+    } else if (isGameOver) {
+      this.isGameOver.set(true);
+      this.revealedAnswer.set(correctWord);
+      const answer = correctWord ? `The word was ${correctWord}` : 'Game Over!';
+      this.showToast(answer, 4000);
+    }
+
+    this.currentRowIndex++;
+    this.currentTileIndex = 0;
+    this.syncActiveGameFlag();
+
+    if (isDailyMode && isGameOver) {
+      this.updateDailyShareSummary(targetLength, isWon, attemptsUsed);
+      const delayMs = targetLength * 110 + 450;
+      this.statsOpenTimeout = setTimeout(() => {
+        if (this.gameMode() === 'daily' && this.isGameOver()) {
+          this.settingsService.openStats();
+        }
+      }, delayMs);
+    }
+  }
+
+  private handleGuessError(err: any): void {
+    this.isLoading.set(false);
+    this.triggerRowShake(this.currentRowIndex);
+    const errorMsg = this.i18n.translateError(err, this.i18n.translations().board.notInWordList);
+    this.showToast(errorMsg);
+  }
+
+  private persistGuestDailyState(
+    length: number,
+    isWon: boolean,
+    isGameOver: boolean,
+    attemptsUsed: number,
+    correctWord: string | null
+  ): void {
+    const guesses: PreviousGuessDto[] = this.boardState
+      .slice(0, this.currentRowIndex)
+      .map((row) => ({
+        guess: row.tiles.map((t) => t.letter).join(''),
+        evaluations: row.tiles.map((t) => ({ letter: t.letter, state: t.state })),
+      }));
+
+    this.guestProgress.saveDailyProgress(this.currentDailyDateIso, length, {
+      date: this.currentDailyDateIso,
+      wordLength: length,
+      guesses,
+      isSolved: isWon,
+      isGameOver,
+      correctWord,
+    });
+
+    if (isGameOver) {
+      this.guestProgress.recordGuestDailyCompletion(
+        this.currentDailyDateIso,
+        length,
+        isWon,
+        attemptsUsed
+      );
+    }
+  }
+
+  private loadActiveGame(length: number, mode: GameMode, isAuthenticated: boolean): void {
+    const requestVersion = ++this.activeLoadVersion;
+
+    if (mode === 'practice') {
+      this.loadPracticeGame(length, requestVersion);
+      return;
+    }
+
+    this.loadTodayChallenge(length, isAuthenticated, requestVersion);
+  }
+
+  private loadTodayChallenge(length: number, isAuthenticated: boolean, requestVersion: number): void {
+    this.isLoading.set(true);
+    this.gameService.getTodayChallenge(length).subscribe({
+      next: (status) => {
+        if (
+          requestVersion !== this.activeLoadVersion ||
+          length !== this.wordLength() ||
+          this.gameMode() !== 'daily'
+        ) {
+          return;
+        }
         this.isLoading.set(false);
 
-        // Apply evaluations to current row
-        result.evaluations.forEach((evalItem, index) => {
-          if (index < targetLength) {
-            const state = mapServerStateToLetterState(evalItem.state);
-            this.boardState[this.currentRowIndex].tiles[index].state = state;
-            this.updateKeyboardState(evalItem.letter, state);
-          }
-        });
-
-        if (result.isWon) {
-          this.isWon.set(true);
-          this.isGameOver.set(true);
-          this.showToast('Splendid! 🎉', 3500);
-        } else if (result.isGameOver) {
-          this.isGameOver.set(true);
-          const answer = result.correctWord ? `The word was ${result.correctWord}` : 'Game Over!';
-          this.showToast(answer, 4000);
+        if (status.date) {
+          this.currentDailyDateIso = status.date.slice(0, 10);
+        }
+        if (status.nextChallengeUtc) {
+          this.gameService.nextChallengeUtc.set(status.nextChallengeUtc);
         }
 
-        this.currentRowIndex++;
-        this.currentTileIndex = 0;
+        if (isAuthenticated) {
+          this.applyLoadedBoard(
+            length,
+            status.previousGuesses ?? [],
+            status.isGameOver,
+            status.isSolved,
+            status.correctWord ?? null,
+            true
+          );
+        } else {
+          const guestSaved = this.guestProgress.getDailyProgress(this.currentDailyDateIso, length);
+          if (guestSaved) {
+            this.applyLoadedBoard(
+              length,
+              guestSaved.guesses,
+              guestSaved.isGameOver,
+              guestSaved.isSolved,
+              guestSaved.correctWord ?? null,
+              true
+            );
+          }
+        }
       },
-      error: (err) => {
-        this.isLoading.set(false);
-        this.triggerRowShake(this.currentRowIndex);
-        const errorMsg =
-          err?.error?.message ||
-          err?.error?.Message ||
-          'Not in word list';
-        this.showToast(errorMsg);
+      error: () => {
+        if (requestVersion === this.activeLoadVersion) {
+          this.isLoading.set(false);
+        }
       },
     });
+  }
+
+  private loadPracticeGame(length: number, requestVersion: number): void {
+    const existingSessionId = this.guestProgress.getPracticeSessionId(length);
+    if (!existingSessionId) {
+      this.beginNewPracticeSession(length, requestVersion);
+      return;
+    }
+
+    this.isLoading.set(true);
+    this.gameService.getPracticeStatus(existingSessionId).subscribe({
+      next: (status) => {
+        if (
+          requestVersion !== this.activeLoadVersion ||
+          length !== this.wordLength() ||
+          this.gameMode() !== 'practice'
+        ) {
+          return;
+        }
+        this.isLoading.set(false);
+        this.practiceSessionId.set(status.sessionId);
+        this.applyLoadedBoard(
+          length,
+          status.previousGuesses ?? [],
+          status.isGameOver,
+          status.isSolved,
+          status.correctWord ?? null,
+          false
+        );
+      },
+      error: () => {
+        if (requestVersion !== this.activeLoadVersion) {
+          return;
+        }
+        this.guestProgress.setPracticeSessionId(length, null);
+        this.beginNewPracticeSession(length, requestVersion);
+      },
+    });
+  }
+
+  private beginNewPracticeSession(length: number, requestVersion: number): void {
+    this.isLoading.set(true);
+    this.gameService
+      .startPractice({ length, language: 'en', hardMode: this.hardMode() })
+      .subscribe({
+        next: (status) => {
+          if (
+            requestVersion !== this.activeLoadVersion ||
+            length !== this.wordLength() ||
+            this.gameMode() !== 'practice'
+          ) {
+            return;
+          }
+          this.isLoading.set(false);
+          this.practiceSessionId.set(status.sessionId);
+          this.guestProgress.setPracticeSessionId(length, status.sessionId);
+          this.syncActiveGameFlag();
+        },
+        error: () => {
+          if (requestVersion === this.activeLoadVersion) {
+            this.isLoading.set(false);
+            this.showToast('Unable to start practice game');
+          }
+        },
+      });
+  }
+
+  private applyLoadedBoard(
+    length: number,
+    previousGuesses: PreviousGuessDto[],
+    isGameOver: boolean,
+    isSolved: boolean,
+    correctWord: string | null,
+    isDailyMode: boolean
+  ): void {
+    if (previousGuesses.length > 0) {
+      previousGuesses.forEach((guessDto, rowIndex) => {
+        if (rowIndex < this.MAX_ROWS) {
+          guessDto.evaluations.forEach((evalItem, tileIndex) => {
+            if (tileIndex < length) {
+              const state = mapServerStateToLetterState(evalItem.state);
+              this.boardState[rowIndex].tiles[tileIndex] = {
+                letter: evalItem.letter.toUpperCase(),
+                state,
+              };
+              this.updateKeyboardState(evalItem.letter, state);
+            }
+          });
+        }
+      });
+
+      this.currentRowIndex = previousGuesses.length;
+      this.currentTileIndex = 0;
+    }
+
+    if (isGameOver) {
+      this.isGameOver.set(true);
+      this.isWon.set(isSolved);
+      this.revealedAnswer.set(correctWord);
+      if (isDailyMode) {
+        this.updateDailyShareSummary(length, isSolved, previousGuesses.length);
+      }
+      if (isSolved) {
+        this.showToast(isDailyMode ? 'You already solved today’s challenge! 🏆' : 'Solved! 🏆', 3000);
+      } else if (correctWord) {
+        this.showToast(`The word was ${correctWord}`, 3000);
+      }
+    }
+
+    this.syncActiveGameFlag();
+  }
+
+  private updateDailyShareSummary(length: number, isWon: boolean, attemptsUsed: number): void {
+    const rows = this.boardState
+      .slice(0, attemptsUsed)
+      .map((row) => row.tiles.map((t) => t.state));
+
+    this.gameService.latestDailyShare.set({
+      date: this.currentDailyDateIso,
+      wordLength: length,
+      isWon,
+      attemptsUsed,
+      hardMode: this.hardMode(),
+      rows,
+    });
+  }
+
+  private syncActiveGameFlag(): void {
+    this.gameService.activeGameInProgress.set(this.currentRowIndex > 0 && !this.isGameOver());
   }
 
   private updateKeyboardState(letter: string, newState: LetterState): void {
@@ -231,64 +632,41 @@ export class Board implements OnInit {
     const currentState = this.keyboardStates.get(key);
 
     if (currentState === 'correct') {
-      return; // Already highest priority
+      return;
     }
     if (currentState === 'present' && newState === 'absent') {
-      return; // Don't downgrade present to absent
+      return;
     }
 
     this.keyboardStates.set(key, newState);
   }
 
-  private loadTodayChallenge(length: number): void {
-    this.isLoading.set(true);
-    this.gameService.getTodayChallenge(length).subscribe({
-      next: (status) => {
-        this.isLoading.set(false);
-
-        if (status.previousGuesses && status.previousGuesses.length > 0) {
-          status.previousGuesses.forEach((guessDto, rowIndex) => {
-            if (rowIndex < this.MAX_ROWS) {
-              guessDto.evaluations.forEach((evalItem, tileIndex) => {
-                if (tileIndex < length) {
-                  const state = mapServerStateToLetterState(evalItem.state);
-                  this.boardState[rowIndex].tiles[tileIndex] = {
-                    letter: evalItem.letter.toUpperCase(),
-                    state: state,
-                  };
-                  this.updateKeyboardState(evalItem.letter, state);
-                }
-              });
-            }
-          });
-
-          this.currentRowIndex = status.previousGuesses.length;
-          this.currentTileIndex = 0;
-        }
-
-        if (status.isGameOver) {
-          this.isGameOver.set(true);
-          this.isWon.set(status.isSolved);
-          if (status.isSolved) {
-            this.showToast('You already solved today’s challenge! 🏆', 3000);
-          } else if (status.correctWord) {
-            this.showToast(`Today’s word was ${status.correctWord}`, 3000);
-          }
-        }
-      },
-      error: () => {
-        this.isLoading.set(false);
-      },
-    });
-  }
-
   private triggerRowShake(rowIndex: number): void {
+    if (this.shakeTimeout) {
+      clearTimeout(this.shakeTimeout);
+    }
     this.isShakingRow.set(rowIndex);
-    setTimeout(() => {
+    this.shakeTimeout = setTimeout(() => {
       if (this.isShakingRow() === rowIndex) {
         this.isShakingRow.set(null);
       }
     }, 600);
+  }
+
+  private triggerRowReveal(rowIndex: number, length: number, isWon: boolean): void {
+    if (this.revealTimeout) {
+      clearTimeout(this.revealTimeout);
+    }
+    this.revealingRow.set(rowIndex);
+    const revealDurationMs = length * 110 + 350;
+    this.revealTimeout = setTimeout(() => {
+      if (this.revealingRow() === rowIndex) {
+        this.revealingRow.set(null);
+      }
+      if (isWon) {
+        this.winningRow.set(rowIndex);
+      }
+    }, revealDurationMs);
   }
 
   private showToast(message: string, durationMs = 2000): void {
@@ -299,5 +677,16 @@ export class Board implements OnInit {
     this.toastTimeout = setTimeout(() => {
       this.toastMessage.set(null);
     }, durationMs);
+  }
+
+  private getWinPraise(attempts: number): string {
+    return ['Genius! 🧠', 'Magnificent! ✨', 'Impressive! 🔥', 'Splendid! 🎉', 'Great! 👏', 'Phew! 😅'][attempts - 1] ?? 'Splendid! 🎉';
+  }
+
+  private clearTimers(): void {
+    if (this.toastTimeout) clearTimeout(this.toastTimeout);
+    if (this.shakeTimeout) clearTimeout(this.shakeTimeout);
+    if (this.revealTimeout) clearTimeout(this.revealTimeout);
+    if (this.statsOpenTimeout) clearTimeout(this.statsOpenTimeout);
   }
 }

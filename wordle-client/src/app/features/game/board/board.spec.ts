@@ -8,7 +8,12 @@ import { Board } from './board';
 import { AuthService } from '../../../core/services/auth.service';
 import { GameService } from '../../../core/services/game.service';
 import { SettingsService } from '../../../core/services/settings.service';
-import { DailyChallengeResultDto } from '../../../core/models/game';
+import {
+  DailyChallengeResultDto,
+  DailyChallengeStatusDto,
+  PracticeGameStatusDto,
+  PracticeGuessResultDto,
+} from '../../../core/models/game';
 
 describe('Board Component', () => {
   let component: Board;
@@ -17,8 +22,31 @@ describe('Board Component', () => {
   let authService: AuthService;
   let settingsService: SettingsService;
 
+  const emptyDailyStatus: DailyChallengeStatusDto = {
+    date: '2026-12-18T00:00:00Z',
+    wordLength: 5,
+    language: 'en',
+    hasPlayed: false,
+    isSolved: false,
+    isGameOver: false,
+    attemptsUsed: 0,
+    previousGuesses: [],
+    correctWord: null,
+    stats: {
+      wordLength: 5,
+      currentStreak: 0,
+      maxStreak: 0,
+      totalGamesPlayed: 0,
+      totalGamesWon: 0,
+      winPercentage: 0,
+      guessDistribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 },
+    },
+    nextChallengeUtc: '2026-12-19T00:00:00Z',
+  };
+
   beforeEach(async () => {
     localStorage.clear();
+    sessionStorage.clear();
     await TestBed.configureTestingModule({
       imports: [Board],
       providers: [
@@ -31,6 +59,7 @@ describe('Board Component', () => {
     gameService = TestBed.inject(GameService);
     authService = TestBed.inject(AuthService);
     settingsService = TestBed.inject(SettingsService);
+    vi.spyOn(gameService, 'getTodayChallenge').mockReturnValue(of(emptyDailyStatus));
 
     fixture = TestBed.createComponent(Board);
     component = fixture.componentInstance;
@@ -39,6 +68,7 @@ describe('Board Component', () => {
 
   afterEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   it('should create board with 6 rows and 5 empty tiles per row by default', () => {
@@ -71,7 +101,6 @@ describe('Board Component', () => {
     expect(component.boardState[0].tiles[2].letter).toBe('C');
     expect(component.currentTileIndex).toBe(3);
 
-    // Backspace deletes last letter
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace' }));
     expect(component.boardState[0].tiles[2].letter).toBe('');
     expect(component.currentTileIndex).toBe(2);
@@ -86,23 +115,38 @@ describe('Board Component', () => {
 
     expect(component.toastMessage()).toBe('Not enough letters');
     expect(component.isShakingRow()).toBe(0);
-    expect(component.currentRowIndex).toBe(0); // Did not advance
+    expect(component.currentRowIndex).toBe(0);
   });
 
-  it('should prompt to login if unauthenticated when submitting guess', () => {
+  it('should allow unauthenticated guest to submit daily guess and persist progress locally', () => {
     ['S', 'P', 'A', 'R', 'K'].forEach((l) =>
       window.dispatchEvent(new KeyboardEvent('keydown', { key: l }))
     );
 
     vi.spyOn(authService, 'isAuthenticated').mockReturnValue(false);
+    const mockResult: DailyChallengeResultDto = {
+      isWon: false,
+      isGameOver: false,
+      attemptsUsed: 1,
+      evaluations: [
+        { letter: 'S', state: 'Correct' },
+        { letter: 'P', state: 'Absent' },
+        { letter: 'A', state: 'Present' },
+        { letter: 'R', state: 'Absent' },
+        { letter: 'K', state: 'Absent' },
+      ],
+    };
+    const spy = vi.spyOn(gameService, 'submitGuestGuess').mockReturnValue(of(mockResult));
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
 
-    expect(component.toastMessage()).toContain('Please log in');
-    expect(component.currentRowIndex).toBe(0);
+    expect(spy).toHaveBeenCalled();
+    expect(component.boardState[0].tiles[0].state).toBe('correct');
+    expect(component.boardState[0].tiles[2].state).toBe('present');
+    expect(component.currentRowIndex).toBe(1);
   });
 
-  it('should submit guess and apply evaluations on server success', () => {
+  it('should submit authenticated guess and apply evaluations on server success', () => {
     ['S', 'P', 'A', 'R', 'K'].forEach((l) =>
       window.dispatchEvent(new KeyboardEvent('keydown', { key: l }))
     );
@@ -150,5 +194,49 @@ describe('Board Component', () => {
     expect(component.toastMessage()).toBe('Word does not exist in dictionary.');
     expect(component.isShakingRow()).toBe(0);
     expect(component.currentRowIndex).toBe(0);
+  });
+
+  it('should switch to practice mode and submit guesses against practice session', () => {
+    const startStatus: PracticeGameStatusDto = {
+      sessionId: '11111111-1111-1111-1111-111111111111',
+      wordLength: 5,
+      language: 'en',
+      hardMode: false,
+      isSolved: false,
+      isGameOver: false,
+      attemptsUsed: 0,
+      previousGuesses: [],
+    };
+    const guessResult: PracticeGuessResultDto = {
+      sessionId: startStatus.sessionId,
+      isWon: true,
+      isGameOver: true,
+      wordLength: 5,
+      language: 'en',
+      correctWord: 'CRANE',
+      attemptsUsed: 1,
+      evaluations: [
+        { letter: 'C', state: 'Correct' },
+        { letter: 'R', state: 'Correct' },
+        { letter: 'A', state: 'Correct' },
+        { letter: 'N', state: 'Correct' },
+        { letter: 'E', state: 'Correct' },
+      ],
+    };
+
+    vi.spyOn(gameService, 'startPractice').mockReturnValue(of(startStatus));
+    vi.spyOn(gameService, 'submitPracticeGuess').mockReturnValue(of(guessResult));
+
+    component.setGameMode('practice');
+    expect(component.gameMode()).toBe('practice');
+    expect(component.practiceSessionId()).toBe(startStatus.sessionId);
+
+    ['C', 'R', 'A', 'N', 'E'].forEach((l) =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: l }))
+    );
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+
+    expect(component.isWon()).toBe(true);
+    expect(component.revealedAnswer()).toBe('CRANE');
   });
 });

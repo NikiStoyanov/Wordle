@@ -16,7 +16,6 @@ describe('Profile Component', () => {
   const mockProfile: UserProfile = {
     id: 1,
     username: 'testplayer',
-    email: 'player@example.com',
     currentStreak: 5,
     maxStreak: 12,
     totalGamesPlayed: 25,
@@ -41,74 +40,32 @@ describe('Profile Component', () => {
     await fixture.whenStable();
   });
 
-  it('should create and load profile data into forms', () => {
+  it('should create and load profile data into username form', () => {
     expect(component).toBeTruthy();
     expect(component.profile()?.username).toBe('testplayer');
     expect(component.usernameForm.value.username).toBe('testplayer');
-    expect(component.emailForm.value.email).toBe('player@example.com');
   });
 
-  it('should validate email format in emailForm', () => {
-    component.emailForm.controls.email.setValue('not-an-email');
-    expect(component.emailForm.valid).toBe(false);
+  it('should update username and display success message', () => {
+    vi.spyOn(authService, 'updateUsername').mockReturnValue(of({ token: 'new-token' }));
 
-    component.emailForm.controls.email.setValue('valid@domain.com');
-    expect(component.emailForm.valid).toBe(true);
+    component.usernameForm.controls.username.setValue('newplayer');
+    component.onUpdateUsername();
+
+    expect(component.usernameSuccess()).toBe('Username successfully updated!');
+    expect(component.profile()?.username).toBe('newplayer');
   });
 
-  it('should request email change and expose pending email with verification section', () => {
-    vi.spyOn(authService, 'requestEmailChange').mockReturnValue(
-      of({
-        pendingEmail: 'new@example.com',
-        message: 'Verification code generated',
-        verificationCode: '654321',
-      })
-    );
-
-    component.emailForm.controls.email.setValue('new@example.com');
-    component.onRequestEmailChange();
-
-    expect(component.pendingEmail()).toBe('new@example.com');
-    expect(component.verificationCodeInfo()).toBe('654321');
-    expect(component.emailSuccess()).toContain('Verification code generated');
-  });
-
-  it('should reject email verification if code is invalid length', () => {
-    component.pendingEmail.set('new@example.com');
-    component.verifyCodeForm.controls.code.setValue('123'); // < 6 digits
-    expect(component.verifyCodeForm.valid).toBe(false);
-
-    component.verifyCodeForm.controls.code.setValue('123456');
-    expect(component.verifyCodeForm.valid).toBe(true);
-  });
-
-  it('should verify email and assign verified email to profile', () => {
-    const verifiedProfile: UserProfile = {
-      ...mockProfile,
-      email: 'new@example.com',
-      pendingEmail: null,
-    };
-    vi.spyOn(authService, 'verifyEmail').mockReturnValue(of(verifiedProfile));
-
-    component.pendingEmail.set('new@example.com');
-    component.verifyCodeForm.controls.code.setValue('123456');
-    component.onVerifyEmail();
-
-    expect(component.verifySuccess()).toBe('Email successfully verified and assigned!');
-    expect(component.profile()?.email).toBe('new@example.com');
-    expect(component.pendingEmail()).toBeNull();
-  });
-
-  it('should display error if email is already taken by another profile', () => {
-    vi.spyOn(authService, 'requestEmailChange').mockReturnValue(
+  it('should display error if username is already taken', () => {
+    vi.spyOn(authService, 'updateUsername').mockReturnValue(
       throwError(() => ({
-        error: { message: 'This email is already used by another profile.' },
+        error: { message: 'Username is already taken.' },
       }))
     );
 
-    component.emailForm.controls.email.setValue('taken@example.com');
-    component.onRequestEmailChange();
+    component.usernameForm.controls.username.setValue('takenuser');
+    component.onUpdateUsername();
 
-    expect(component.emailError()).toBe('This email is already used by another profile.');
+    expect(component.usernameError()).toBe('Username is already taken.');
   });
 });

@@ -48,4 +48,18 @@ describe('SettingsService', () => {
     service.toggleSettings();
     expect(service.isSettingsModalOpen()).toBe(true);
   });
+
+  it('should persist hardMode, highContrast, theme, and gameMode', () => {
+    service.setHardMode(true);
+    service.setHighContrast(true);
+    service.setTheme('light');
+    service.setGameMode('practice');
+
+    expect(service.hardMode()).toBe(true);
+    expect(service.highContrast()).toBe(true);
+    expect(service.theme()).toBe('light');
+    expect(service.gameMode()).toBe('practice');
+    expect(localStorage.getItem('wordle_hard_mode')).toBe('true');
+    expect(localStorage.getItem('wordle_theme')).toBe('light');
+  });
 });

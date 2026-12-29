@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import {
   FormBuilder,
   ReactiveFormsModule,
@@ -9,7 +9,9 @@ import {
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { AVAILABLE_WORD_LENGTHS, WordLength } from '../../core/services/settings.service';
 import { UserProfile } from '../../core/models/auth';
+import { UserStatsDto } from '../../core/models/game';
 
 export const newPasswordsMatchValidator: ValidatorFn = (
   control: AbstractControl
@@ -35,40 +37,38 @@ export class Profile implements OnInit {
 
   readonly profile = signal<UserProfile | null>(null);
   readonly isLoading = signal(false);
+  readonly availableLengths = AVAILABLE_WORD_LENGTHS;
+  readonly selectedStatsLength = signal<WordLength>(5);
 
-  // Status messages for each section
+  readonly selectedLengthStats = computed<UserStatsDto | null>(() => {
+    const stats = this.profile()?.statsByLength;
+    if (!stats || stats.length === 0) {
+      return null;
+    }
+    return stats.find((s) => s.wordLength === this.selectedStatsLength()) ?? null;
+  });
+
   readonly usernameSuccess = signal<string | null>(null);
   readonly usernameError = signal<string | null>(null);
   readonly isUpdatingUsername = signal(false);
-
-  readonly emailSuccess = signal<string | null>(null);
-  readonly emailError = signal<string | null>(null);
-  readonly isRequestingEmail = signal(false);
-
-  // Email verification state
-  readonly pendingEmail = signal<string | null>(null);
-  readonly verificationCodeInfo = signal<string | null>(null);
-  readonly isVerifyingEmail = signal(false);
-  readonly verifySuccess = signal<string | null>(null);
-  readonly verifyError = signal<string | null>(null);
 
   readonly passwordSuccess = signal<string | null>(null);
   readonly passwordError = signal<string | null>(null);
   readonly isChangingPassword = signal(false);
 
+  readonly isDeletingAccount = signal(false);
+  readonly deleteAccountError = signal<string | null>(null);
+
   readonly usernameForm = this.fb.nonNullable.group({
     username: [
       '',
-      [Validators.required, Validators.minLength(3), Validators.maxLength(30)],
+      [
+        Validators.required,
+        Validators.minLength(3),
+        Validators.maxLength(30),
+        Validators.pattern(/^[a-zA-Z0-9_\-\.]+$/),
+      ],
     ],
-  });
-
-  readonly emailForm = this.fb.nonNullable.group({
-    email: ['', [Validators.required, Validators.email]],
-  });
-
-  readonly verifyCodeForm = this.fb.nonNullable.group({
-    code: ['', [Validators.required, Validators.minLength(6), Validators.maxLength(6)]],
   });
 
   readonly passwordForm = this.fb.nonNullable.group(
@@ -79,6 +79,10 @@ export class Profile implements OnInit {
     },
     { validators: [newPasswordsMatchValidator] }
   );
+
+  readonly deleteAccountForm = this.fb.nonNullable.group({
+    password: ['', [Validators.required]],
+  });
 
   ngOnInit(): void {
     this.loadProfile();
@@ -91,12 +95,6 @@ export class Profile implements OnInit {
         this.isLoading.set(false);
         this.profile.set(data);
         this.usernameForm.patchValue({ username: data.username });
-        if (data.email) {
-          this.emailForm.patchValue({ email: data.email });
-        }
-        if (data.pendingEmail) {
-          this.pendingEmail.set(data.pendingEmail);
-        }
       },
       error: () => {
         this.isLoading.set(false);
@@ -133,68 +131,6 @@ export class Profile implements OnInit {
     });
   }
 
-  onRequestEmailChange(): void {
-    if (this.emailForm.invalid) {
-      this.emailForm.markAllAsTouched();
-      return;
-    }
-
-    this.isRequestingEmail.set(true);
-    this.emailSuccess.set(null);
-    this.emailError.set(null);
-    this.verifySuccess.set(null);
-    this.verifyError.set(null);
-
-    const { email } = this.emailForm.getRawValue();
-
-    this.authService.requestEmailChange({ email: email.trim() }).subscribe({
-      next: (res) => {
-        this.isRequestingEmail.set(false);
-        this.pendingEmail.set(res.pendingEmail);
-        this.emailSuccess.set(`Verification code generated for ${res.pendingEmail}.`);
-        if (res.verificationCode) {
-          this.verificationCodeInfo.set(res.verificationCode);
-        }
-      },
-      error: (err: any) => {
-        this.isRequestingEmail.set(false);
-        const msg =
-          err?.error?.message || err?.error?.Message || 'Failed to request email change.';
-        this.emailError.set(msg);
-      },
-    });
-  }
-
-  onVerifyEmail(): void {
-    if (this.verifyCodeForm.invalid) {
-      this.verifyCodeForm.markAllAsTouched();
-      return;
-    }
-
-    this.isVerifyingEmail.set(true);
-    this.verifySuccess.set(null);
-    this.verifyError.set(null);
-
-    const { code } = this.verifyCodeForm.getRawValue();
-
-    this.authService.verifyEmail({ code: code.trim() }).subscribe({
-      next: (updatedProfile: UserProfile) => {
-        this.isVerifyingEmail.set(false);
-        this.verifySuccess.set('Email successfully verified and assigned!');
-        this.profile.set(updatedProfile);
-        this.pendingEmail.set(null);
-        this.verificationCodeInfo.set(null);
-        this.verifyCodeForm.reset();
-      },
-      error: (err: any) => {
-        this.isVerifyingEmail.set(false);
-        const msg =
-          err?.error?.message || err?.error?.Message || 'Verification failed.';
-        this.verifyError.set(msg);
-      },
-    });
-  }
-
   onChangePassword(): void {
     if (this.passwordForm.invalid) {
       this.passwordForm.markAllAsTouched();
@@ -222,8 +158,34 @@ export class Profile implements OnInit {
     });
   }
 
+  onDeleteAccount(): void {
+    if (this.deleteAccountForm.invalid) {
+      this.deleteAccountForm.markAllAsTouched();
+      return;
+    }
+
+    this.isDeletingAccount.set(true);
+    this.deleteAccountError.set(null);
+    const { password } = this.deleteAccountForm.getRawValue();
+
+    this.authService.deleteAccount({ password }).subscribe({
+      next: () => {
+        this.isDeletingAccount.set(false);
+        this.router.navigate(['/']);
+      },
+      error: (err: any) => {
+        this.isDeletingAccount.set(false);
+        this.deleteAccountError.set(err?.error?.message || 'Failed to delete account.');
+      },
+    });
+  }
+
   onLogout(): void {
     this.authService.logout();
     this.router.navigate(['/']);
+  }
+
+  selectStatsLength(len: WordLength): void {
+    this.selectedStatsLength.set(len);
   }
 }

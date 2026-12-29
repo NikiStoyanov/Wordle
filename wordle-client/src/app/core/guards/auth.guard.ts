@@ -23,3 +23,16 @@ export const guestGuard: CanActivateFn = () => {
 
   return router.createUrlTree(['/']);
 };
+
+export const adminGuard: CanActivateFn = () => {
+  const authService = inject(AuthService);
+  const router = inject(Router);
+
+  if (authService.isAuthenticated() && authService.isAdmin()) {
+    return true;
+  }
+
+  return authService.isAuthenticated()
+    ? router.createUrlTree(['/'])
+    : router.createUrlTree(['/login']);
+};

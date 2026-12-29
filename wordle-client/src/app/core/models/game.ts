@@ -17,9 +17,32 @@ export interface LetterEvaluation {
 export interface SubmitGuessDto {
   guess: string;
   length?: number;
+  language?: string;
+  hardMode?: boolean;
+}
+
+export interface SubmitGuestGuessDto {
+  guess: string;
+  length?: number;
+  language?: string;
+  hardMode?: boolean;
+  previousGuesses: string[];
+}
+
+export interface StartPracticeDto {
+  length?: number;
+  language?: string;
+  hardMode?: boolean;
+}
+
+export interface SubmitPracticeGuessDto {
+  guess: string;
+  hardMode?: boolean;
 }
 
 export interface UserStatsDto {
+  wordLength?: number;
+  language?: string;
   currentStreak: number;
   maxStreak: number;
   totalGamesPlayed: number;
@@ -32,6 +55,7 @@ export interface DailyChallengeResultDto {
   isWon: boolean;
   isGameOver: boolean;
   wordLength?: number;
+  language?: string;
   correctWord?: string | null;
   evaluations: LetterEvaluation[];
   attemptsUsed: number;
@@ -46,6 +70,7 @@ export interface PreviousGuessDto {
 export interface DailyChallengeStatusDto {
   date: string;
   wordLength?: number;
+  language?: string;
   hasPlayed: boolean;
   isSolved: boolean;
   isGameOver: boolean;
@@ -54,6 +79,38 @@ export interface DailyChallengeStatusDto {
   correctWord?: string | null;
   stats: UserStatsDto;
   nextChallengeUtc: string;
+}
+
+export interface PracticeGameStatusDto {
+  sessionId: string;
+  wordLength: number;
+  language: string;
+  hardMode: boolean;
+  isSolved: boolean;
+  isGameOver: boolean;
+  attemptsUsed: number;
+  previousGuesses: PreviousGuessDto[];
+  correctWord?: string | null;
+}
+
+export interface PracticeGuessResultDto {
+  sessionId: string;
+  isWon: boolean;
+  isGameOver: boolean;
+  wordLength: number;
+  language: string;
+  correctWord?: string | null;
+  evaluations: LetterEvaluation[];
+  attemptsUsed: number;
+}
+
+export interface ShareResultSummary {
+  date: string;
+  wordLength: number;
+  isWon: boolean;
+  attemptsUsed: number;
+  hardMode: boolean;
+  rows: LetterState[][];
 }
 
 export function mapServerStateToLetterState(

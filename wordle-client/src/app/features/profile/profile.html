@@ -7,13 +7,6 @@
         <div class="avatar-large">👤</div>
         <div class="user-details">
           <h2>{{ profile()?.username || 'Player' }}</h2>
-          <div class="email-row">
-            @if (profile()?.email) {
-              <span class="email-sub verified-tag">✓ Verified: {{ profile()?.email }}</span>
-            } @else {
-              <span class="email-sub unverified-tag">⚠️ No verified email assigned</span>
-            }
-          </div>
         </div>
       </div>
 
@@ -28,20 +21,61 @@
         </div>
         <div class="stat-box">
           <span class="stat-number highlight">{{ profile()?.currentStreak ?? 0 }}</span>
-          <span class="stat-label">Current Streak</span>
+          <span class="stat-label">Best Active Streak</span>
         </div>
         <div class="stat-box">
           <span class="stat-number highlight">{{ profile()?.maxStreak ?? 0 }}</span>
           <span class="stat-label">Max Streak</span>
         </div>
       </div>
+
+      @if (profile()?.statsByLength && profile()!.statsByLength!.length > 0) {
+        <div class="length-stats-section">
+          <div class="length-stats-header">
+            <span class="length-stats-title">Streaks &amp; Stats by Length</span>
+            <div class="length-tabs">
+              @for (len of availableLengths; track len) {
+                <button
+                  type="button"
+                  class="length-tab"
+                  [class.active]="selectedStatsLength() === len"
+                  (click)="selectStatsLength(len)"
+                >
+                  {{ len }}L
+                </button>
+              }
+            </div>
+          </div>
+
+          @if (selectedLengthStats(); as lenStats) {
+            <div class="stats-grid compact">
+              <div class="stat-box">
+                <span class="stat-number">{{ lenStats.totalGamesPlayed }}</span>
+                <span class="stat-label">{{ lenStats.wordLength }}L Played</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-number">{{ lenStats.winPercentage }}%</span>
+                <span class="stat-label">{{ lenStats.wordLength }}L Win %</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-number highlight">{{ lenStats.currentStreak }}</span>
+                <span class="stat-label">{{ lenStats.wordLength }}L Streak</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-number highlight">{{ lenStats.maxStreak }}</span>
+                <span class="stat-label">{{ lenStats.wordLength }}L Best</span>
+              </div>
+            </div>
+          }
+        </div>
+      }
     </div>
 
     <!-- Account Settings Grid -->
     <div class="settings-grid">
 
       <!-- Change Username Card -->
-      <div class="profile-card">
+      <div class="profile-card full-width">
         <div class="section-header">
           <span class="section-icon">🏷️</span>
           <h3>Change Username</h3>
@@ -66,7 +100,7 @@
               [class.invalid]="usernameForm.controls.username.invalid && usernameForm.controls.username.touched"
             />
             @if (usernameForm.controls.username.invalid && usernameForm.controls.username.touched) {
-              <span class="field-error">Username must be between 3 and 30 characters.</span>
+              <span class="field-error">Username must be 3–30 characters (letters, numbers, dots, hyphens, underscores).</span>
             }
           </div>
 
@@ -78,94 +112,6 @@
             }
           </button>
         </form>
-      </div>
-
-      <!-- Change Email Card with Verification Step -->
-      <div class="profile-card">
-        <div class="section-header">
-          <span class="section-icon">✉️</span>
-          <h3>Email Address</h3>
-        </div>
-
-        @if (emailSuccess()) {
-          <div class="alert alert-success">{{ emailSuccess() }}</div>
-        }
-        @if (emailError()) {
-          <div class="alert alert-danger">{{ emailError() }}</div>
-        }
-
-        <form [formGroup]="emailForm" (ngSubmit)="onRequestEmailChange()" novalidate>
-          <div class="form-group">
-            <label for="prof-email">New Email</label>
-            <input
-              id="prof-email"
-              type="email"
-              formControlName="email"
-              placeholder="name@example.com"
-              autocomplete="email"
-              [class.invalid]="emailForm.controls.email.invalid && emailForm.controls.email.touched"
-            />
-            @if (emailForm.controls.email.invalid && emailForm.controls.email.touched) {
-              <span class="field-error">Please provide a valid email address.</span>
-            }
-          </div>
-
-          <button type="submit" class="save-btn" [disabled]="isRequestingEmail() || emailForm.invalid">
-            @if (isRequestingEmail()) {
-              <span class="spinner"></span> Sending Code...
-            } @else {
-              Request Verification Code
-            }
-          </button>
-        </form>
-
-        <!-- Verification code input section when pending email exists -->
-        @if (pendingEmail()) {
-          <div class="verification-box">
-            <h4>Verify Email</h4>
-            <p class="verification-desc">
-              Enter the 6-digit verification code sent to <strong>{{ pendingEmail() }}</strong> to assign it to your profile.
-            </p>
-
-            @if (verificationCodeInfo()) {
-              <div class="code-preview">
-                <span>Demo Code: <strong>{{ verificationCodeInfo() }}</strong></span>
-              </div>
-            }
-
-            @if (verifySuccess()) {
-              <div class="alert alert-success">{{ verifySuccess() }}</div>
-            }
-            @if (verifyError()) {
-              <div class="alert alert-danger">{{ verifyError() }}</div>
-            }
-
-            <form [formGroup]="verifyCodeForm" (ngSubmit)="onVerifyEmail()" novalidate>
-              <div class="form-group">
-                <label for="verify-code">6-Digit Code</label>
-                <input
-                  id="verify-code"
-                  type="text"
-                  maxlength="6"
-                  formControlName="code"
-                  placeholder="123456"
-                  [class.invalid]="verifyCodeForm.controls.code.invalid && verifyCodeForm.controls.code.touched"
-                />
-                @if (verifyCodeForm.controls.code.invalid && verifyCodeForm.controls.code.touched) {
-                  <span class="field-error">Please enter the 6-digit code.</span>
-                }
-              </div>
-
-              <button type="submit" class="save-btn verify-btn" [disabled]="isVerifyingEmail() || verifyCodeForm.invalid">
-                @if (isVerifyingEmail()) {
-                  <span class="spinner"></span> Verifying...
-                } @else {
-                  Confirm & Assign Email
-                }
-              </button>
-            </form>
-          </div>
-        }
       </div>
 
       <!-- Change Password Card -->
@@ -238,6 +184,41 @@
               <span class="spinner"></span> Updating...
             } @else {
               Update Password
+            }
+          </button>
+        </form>
+      </div>
+
+      <!-- Delete Account Card -->
+      <div class="profile-card full-width danger-card">
+        <div class="section-header">
+          <span class="section-icon">⚠️</span>
+          <h3>Danger Zone</h3>
+        </div>
+        <p class="danger-desc">
+          Permanently deactivate your account and anonymize your profile details. This action cannot be undone.
+        </p>
+
+        @if (deleteAccountError()) {
+          <div class="alert alert-danger">{{ deleteAccountError() }}</div>
+        }
+
+        <form [formGroup]="deleteAccountForm" (ngSubmit)="onDeleteAccount()" class="danger-form" novalidate>
+          <div class="form-group">
+            <label for="del-password">Confirm Password</label>
+            <input
+              id="del-password"
+              type="password"
+              formControlName="password"
+              placeholder="Enter password to delete account"
+              autocomplete="current-password"
+            />
+          </div>
+          <button type="submit" class="delete-btn" [disabled]="isDeletingAccount() || deleteAccountForm.invalid">
+            @if (isDeletingAccount()) {
+              Deleting...
+            } @else {
+              Delete My Account
             }
           </button>
         </form>

@@ -1,0 +1,55 @@
+<div class="modal-backdrop" (click)="close()">
+  <div class="modal-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="how-title">
+    <div class="modal-header">
+      <h3 id="how-title">How To Play</h3>
+      <button class="close-btn" (click)="close()" aria-label="Close">✕</button>
+    </div>
+
+    <div class="modal-body">
+      <p class="intro">Guess the secret word in <strong>6 tries</strong>.</p>
+      <ul class="rules-list">
+        <li>Each guess must be a valid English word matching the selected length (<strong>3 to 8 letters</strong>).</li>
+        <li>The color of the tiles changes after each guess to show how close your guess was.</li>
+        <li><strong>Daily</strong> gives one shared challenge per day for each length; <strong>Practice</strong> gives unlimited random words.</li>
+        <li><strong>Hard Mode</strong> requires every revealed clue to be reused in subsequent guesses.</li>
+      </ul>
+
+      <div class="examples">
+        <h4>Examples</h4>
+
+        <div class="example-block">
+          <div class="example-row">
+            <span class="mini-tile correct">W</span>
+            <span class="mini-tile">E</span>
+            <span class="mini-tile">A</span>
+            <span class="mini-tile">R</span>
+            <span class="mini-tile">Y</span>
+          </div>
+          <p><strong>W</strong> is in the word and in the correct spot.</p>
+        </div>
+
+        <div class="example-block">
+          <div class="example-row">
+            <span class="mini-tile">P</span>
+            <span class="mini-tile present">I</span>
+            <span class="mini-tile">L</span>
+            <span class="mini-tile">L</span>
+            <span class="mini-tile">S</span>
+          </div>
+          <p><strong>I</strong> is in the word but in the wrong spot.</p>
+        </div>
+
+        <div class="example-block">
+          <div class="example-row">
+            <span class="mini-tile">V</span>
+            <span class="mini-tile">A</span>
+            <span class="mini-tile">G</span>
+            <span class="mini-tile absent">U</span>
+            <span class="mini-tile">E</span>
+          </div>
+          <p><strong>U</strong> is not in the word in any spot.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

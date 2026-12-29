@@ -1,12 +1,58 @@
+:root,
+html {
+  --bg-page: #121213;
+  --bg-surface: #1a1a1b;
+  --bg-elevated: #272729;
+  --bg-modal: #181819;
+  --border-color: #3a3a3c;
+  --border-subtle: #272729;
+  --border-filled: #565758;
+  --text-primary: #ffffff;
+  --text-secondary: #d7dadc;
+  --text-muted: #818384;
+  --key-bg: #818384;
+  --key-text: #ffffff;
+  --color-correct: #538d4e;
+  --color-present: #b59f3b;
+  --color-absent: #3a3a3c;
+  --accent-color: #538d4e;
+  --accent-hover: #467942;
+}
+
+html.light-theme {
+  --bg-page: #ffffff;
+  --bg-surface: #f4f4f5;
+  --bg-elevated: #e4e4e7;
+  --bg-modal: #ffffff;
+  --border-color: #d4d4d8;
+  --border-subtle: #e4e4e7;
+  --border-filled: #878a8c;
+  --text-primary: #121213;
+  --text-secondary: #3f3f46;
+  --text-muted: #71717a;
+  --key-bg: #d3d6da;
+  --key-text: #121213;
+  --color-absent: #787c7e;
+}
+
+html.high-contrast {
+  --color-correct: #f5793a;
+  --color-present: #85c0f9;
+  --accent-color: #f5793a;
+  --accent-hover: #dc682b;
+}
+
 body, html {
   margin: 0;
   padding: 0;
   width: 100%;
   height: 100%;
-  background-color: #121213;
-  color: #ffffff;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
   font-family: 'Clear Sans', 'Helvetica Neue', Arial, sans-serif;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 button {

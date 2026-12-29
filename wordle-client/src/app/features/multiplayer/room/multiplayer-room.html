@@ -1,0 +1,111 @@
+<div class="room-container">
+  @if (toastMessage()) {
+    <div class="toast-container" role="status">
+      <div class="toast">{{ toastMessage() }}</div>
+    </div>
+  }
+
+  @if (isLoading()) {
+    <div class="loading-box">Loading match room...</div>
+  } @else if (matchState(); as match) {
+    <div class="room-header">
+      <div class="room-meta">
+        <span class="room-badge">Room: <strong>{{ match.roomCode }}</strong></span>
+        <span class="length-tag">{{ match.wordLength }} Letters</span>
+      </div>
+      <div class="room-actions">
+        <button type="button" class="secondary-btn" (click)="copyInviteLink()">
+          @if (copiedCode()) { ✓ Link Copied } @else { 🔗 Copy Invite }
+        </button>
+        @if (match.status === 'Waiting' || match.status === 'InProgress') {
+          <button type="button" class="danger-btn" (click)="onForfeit()">
+            {{ match.status === 'Waiting' ? 'Cancel Room' : 'Forfeit' }}
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (match.status === 'Waiting') {
+      <div class="waiting-card">
+        <h3>Waiting for Opponent...</h3>
+        <p>Share code <strong class="big-code">{{ match.roomCode }}</strong> or copy the invite link above.</p>
+      </div>
+    } @else {
+      @if (match.status === 'Finished') {
+        <div class="result-banner">
+          <h3>{{ resultHeadline() }}</h3>
+          @if (match.correctWord) {
+            <p>Secret Word: <strong>{{ match.correctWord }}</strong></p>
+          }
+          <div class="result-actions">
+            <button type="button" class="primary-btn" (click)="onRematch()">Rematch</button>
+            <a routerLink="/multiplayer" class="secondary-btn link-btn">Lobby</a>
+          </div>
+        </div>
+      }
+
+      <div class="duel-grid">
+        <div class="player-pane">
+          <h4>You</h4>
+          <div class="board" [style.--word-length]="match.wordLength">
+            @for (row of boardState; track $index; let rIdx = $index) {
+              <div class="row" [class.shake]="isShakingRow() === rIdx">
+                @for (tile of row.tiles; track $index) {
+                  <div class="tile" [class]="tile.state" [class.filled]="tile.letter !== ''">
+                    {{ tile.letter }}
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          <div class="keyboard">
+            <div class="key-row">
+              @for (key of keyboardLayout().rows[0]; track key) {
+                <button type="button" class="key" [class]="getKeyState(key)" (click)="onKeyPress(key)">
+                  {{ key }}
+                </button>
+              }
+            </div>
+            <div class="key-row">
+              <div class="spacer"></div>
+              @for (key of keyboardLayout().rows[1]; track key) {
+                <button type="button" class="key" [class]="getKeyState(key)" (click)="onKeyPress(key)">
+                  {{ key }}
+                </button>
+              }
+              <div class="spacer"></div>
+            </div>
+            <div class="key-row">
+              <button type="button" class="key action" (click)="onKeyPress('ENTER')">ENTER</button>
+              @for (key of keyboardLayout().rows[2]; track key) {
+                <button type="button" class="key" [class]="getKeyState(key)" (click)="onKeyPress(key)">
+                  {{ key }}
+                </button>
+              }
+              <button type="button" class="key action" (click)="onKeyPress('DEL')">⌫</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="opponent-pane">
+          <h4>{{ opponentUsername() }}</h4>
+          <div class="mini-board" [style.--word-length]="match.wordLength">
+            @for (row of opponentBoard; track $index) {
+              <div class="mini-row">
+                @for (state of row; track $index) {
+                  <div class="mini-tile" [class]="state"></div>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    }
+  } @else {
+    <div class="waiting-card">
+      <h3>Room Unavailable</h3>
+      <a routerLink="/multiplayer" class="primary-btn link-btn">Back to Lobby</a>
+    </div>
+  }
+</div>

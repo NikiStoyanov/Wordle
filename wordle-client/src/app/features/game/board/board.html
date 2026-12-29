@@ -7,38 +7,80 @@
     </div>
   }
 
-  <div class="length-bar" role="toolbar" aria-label="Word Length Selector">
-    <span class="bar-label">Word Length:</span>
-    <div class="pill-group">
-      @for (len of availableLengths; track len) {
-        <button
-          type="button"
-          class="length-pill"
-          [class.active]="wordLength() === len"
-          (click)="setWordLength(len)"
-          [title]="'Play ' + len + '-letter daily challenge'"
-          [attr.aria-pressed]="wordLength() === len"
-        >
-          {{ len }}
-        </button>
-      }
+  <div class="controls-bar">
+    <div class="mode-switch" role="tablist" aria-label="Game Mode">
+      <button
+        type="button"
+        class="mode-btn"
+        [class.active]="gameMode() === 'daily'"
+        (click)="setGameMode('daily')"
+      >
+        Daily
+      </button>
+      <button
+        type="button"
+        class="mode-btn"
+        [class.active]="gameMode() === 'practice'"
+        (click)="setGameMode('practice')"
+      >
+        Practice
+      </button>
     </div>
+
+    <div class="length-bar" role="toolbar" aria-label="Word Length Selector">
+      <span class="bar-label">Letters:</span>
+      <div class="pill-group">
+        @for (len of availableLengths; track len) {
+          <button
+            type="button"
+            class="length-pill"
+            [class.active]="wordLength() === len"
+            (click)="setWordLength(len)"
+            [title]="'Play ' + len + '-letter words'"
+            [attr.aria-pressed]="wordLength() === len"
+          >
+            {{ len }}
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (hardMode()) {
+      <span class="hard-badge" title="Hard Mode Active">HARD</span>
+    }
+
+    @if (gameMode() === 'practice') {
+      <button
+        type="button"
+        class="new-word-btn"
+        [disabled]="isLoading()"
+        (click)="startNewPracticeGame()"
+      >
+        ↻ New Word
+      </button>
+    }
   </div>
 
-  @if (!authService.isAuthenticated()) {
+  @if (!authService.isAuthenticated() && gameMode() === 'daily') {
     <div class="guest-banner">
-      <span>Play Wordle Daily ({{ wordLength() }} Letters)! <a routerLink="/login" class="banner-link">Log In</a> or <a routerLink="/register" class="banner-link">Sign Up</a> to submit attempts and save stats.</span>
+      <span>Playing as guest ({{ wordLength() }}L). <a routerLink="/login" class="banner-link">Log In</a> or <a routerLink="/register" class="banner-link">Sign Up</a> to sync streaks &amp; stats across devices.</span>
     </div>
   }
 
   <div class="board" [style.--word-length]="wordLength()">
-    @for (row of boardState; track $index) {
-      <div class="row" [class.shake]="isShakingRow() === $index">
-        @for (tile of row.tiles; track $index) {
+    @for (row of boardState; track $index; let rowIdx = $index) {
+      <div
+        class="row"
+        [class.shake]="isShakingRow() === rowIdx"
+        [class.win-bounce]="winningRow() === rowIdx"
+      >
+        @for (tile of row.tiles; track $index; let tileIdx = $index) {
           <div
             class="tile"
             [class]="tile.state"
             [class.filled]="tile.letter !== ''"
+            [class.flip]="revealingRow() === rowIdx"
+            [style.--tile-index]="tileIdx"
           >
             {{ tile.letter }}
           </div>
@@ -47,10 +89,19 @@
     }
   </div>
 
+  @if (isGameOver() && gameMode() === 'practice') {
+    <div class="practice-over-bar">
+      <button type="button" class="play-again-btn" (click)="startNewPracticeGame()">
+        Play Another {{ wordLength() }}-Letter Word →
+      </button>
+    </div>
+  }
+
   <div class="keyboard">
     <div class="key-row">
-      @for (key of ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P']; track key) {
+      @for (key of keyboardLayout().rows[0]; track key) {
         <button
+          type="button"
           class="key"
           [class]="getKeyState(key)"
           [disabled]="isLoading() || isGameOver()"
@@ -63,8 +114,9 @@
 
     <div class="key-row">
       <div class="spacer"></div>
-      @for (key of ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L']; track key) {
+      @for (key of keyboardLayout().rows[1]; track key) {
         <button
+          type="button"
           class="key"
           [class]="getKeyState(key)"
           [disabled]="isLoading() || isGameOver()"
@@ -78,6 +130,7 @@
 
     <div class="key-row">
       <button
+        type="button"
         class="key action"
         [disabled]="isLoading() || isGameOver()"
         (click)="onKeyPress('ENTER')"
@@ -89,8 +142,9 @@
         }
       </button>
 
-      @for (key of ['Z', 'X', 'C', 'V', 'B', 'N', 'M']; track key) {
+      @for (key of keyboardLayout().rows[2]; track key) {
         <button
+          type="button"
           class="key"
           [class]="getKeyState(key)"
           [disabled]="isLoading() || isGameOver()"
@@ -101,6 +155,7 @@
       }
 
       <button
+        type="button"
         class="key action"
         [disabled]="isLoading() || isGameOver()"
         (click)="onKeyPress('DEL')"

@@ -37,7 +37,15 @@ export class Register {
 
   readonly form = this.fb.nonNullable.group(
     {
-      username: ['', [Validators.required, Validators.minLength(3)]],
+      username: [
+        '',
+        [
+          Validators.required,
+          Validators.minLength(3),
+          Validators.maxLength(30),
+          Validators.pattern(/^[a-zA-Z0-9_\-\.]+$/),
+        ],
+      ],
       password: ['', [Validators.required, Validators.minLength(6)]],
       confirmPassword: ['', [Validators.required]],
     },
@@ -56,7 +64,10 @@ export class Register {
     const { username, password } = this.form.getRawValue();
 
     this.authService
-      .register({ username: username.trim(), password })
+      .register({
+        username: username.trim(),
+        password,
+      })
       .subscribe({
         next: () => {
           this.isLoading.set(false);

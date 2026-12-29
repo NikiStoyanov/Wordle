@@ -5,14 +5,12 @@ import { environment } from '../../../environments/environment';
 import {
   AuthResponse,
   ChangePasswordDto,
-  EmailVerificationInitiatedResponse,
+  DeleteAccountDto,
   LoginDto,
   RegisterDto,
-  UpdateEmailDto,
   UpdateUsernameDto,
   UserProfile,
   UserSession,
-  VerifyEmailDto,
 } from '../models/auth';
 
 const TOKEN_KEY = 'wordle_jwt_token';
@@ -28,6 +26,7 @@ export class AuthService {
   readonly currentUser = signal<UserSession | null>(this.decodeToken(this.tokenSignal()));
 
   readonly isAuthenticated = computed(() => !!this.currentUser());
+  readonly isAdmin = computed(() => this.currentUser()?.role === 'Admin');
   readonly token = computed(() => this.tokenSignal());
 
   login(credentials: LoginDto): Observable<AuthResponse> {
@@ -46,14 +45,6 @@ export class AuthService {
     return this.http.get<UserProfile>(`${this.baseUrl}/me`);
   }
 
-  requestEmailChange(dto: UpdateEmailDto): Observable<EmailVerificationInitiatedResponse> {
-    return this.http.put<EmailVerificationInitiatedResponse>(`${this.baseUrl}/email`, dto);
-  }
-
-  verifyEmail(dto: VerifyEmailDto): Observable<UserProfile> {
-    return this.http.post<UserProfile>(`${this.baseUrl}/email/verify`, dto);
-  }
-
   updateUsername(dto: UpdateUsernameDto): Observable<AuthResponse> {
     return this.http
       .put<AuthResponse>(`${this.baseUrl}/username`, dto)
@@ -62,6 +53,12 @@ export class AuthService {
 
   changePassword(dto: ChangePasswordDto): Observable<{ message: string }> {
     return this.http.put<{ message: string }>(`${this.baseUrl}/password`, dto);
+  }
+
+  deleteAccount(dto: DeleteAccountDto): Observable<{ message: string }> {
+    return this.http
+      .delete<{ message: string }>(`${this.baseUrl}/me`, { body: dto })
+      .pipe(tap(() => this.logout()));
   }
 
   logout(): void {
@@ -100,15 +97,17 @@ export class AuthService {
       const decodedJson = atob(payloadBase64);
       const payload = JSON.parse(decodedJson);
 
-      // Check expiration
       if (payload.exp && Date.now() >= payload.exp * 1000) {
         return null;
       }
 
       const id = Number(payload.sub ?? payload.nameid ?? 0);
       const username = payload.unique_name || payload.name || payload.sub || 'Player';
+      const rawRole =
+        payload.role ?? payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'];
+      const role: 'User' | 'Admin' = rawRole === 'Admin' ? 'Admin' : 'User';
 
-      return { id, username };
+      return { id, username, role };
     } catch {
       return null;
     }

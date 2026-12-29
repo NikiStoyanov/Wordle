@@ -24,7 +24,9 @@
           [class.invalid]="form.controls.username.invalid && form.controls.username.touched"
         />
         @if (form.controls.username.invalid && form.controls.username.touched) {
-          <span class="field-error">Username must be at least 3 characters.</span>
+          <span class="field-error">
+            Username must be 3–30 characters (letters, numbers, dots, hyphens, underscores).
+          </span>
         }
       </div>
 

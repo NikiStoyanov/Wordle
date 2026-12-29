@@ -6,14 +6,45 @@
   </div>
 
   <div class="header-right">
+    @if (isAdmin()) {
+      <a routerLink="/admin" class="icon-btn admin-link" title="Admin Panel" aria-label="Admin Panel">
+        🛡️ <span class="admin-label">Admin</span>
+      </a>
+    }
+
+    <a routerLink="/multiplayer" class="icon-btn mp-link" title="Multiplayer Duel" aria-label="Multiplayer">
+      ⚔️ <span class="mp-label">Duel</span>
+    </a>
+
     <button
+      type="button"
+      class="icon-btn"
+      (click)="openHowToPlay()"
+      title="How To Play"
+      aria-label="How To Play"
+    >
+      ❓
+    </button>
+
+    <button
+      type="button"
+      class="icon-btn"
+      (click)="openStats()"
+      title="Statistics"
+      aria-label="Statistics"
+    >
+      📊
+    </button>
+
+    <button
+      type="button"
       class="icon-btn settings-btn"
       (click)="toggleSettings()"
-      title="Global Settings (Word Length)"
+      title="Global Settings"
       aria-label="Settings"
     >
       <span class="gear-icon">⚙️</span>
-      <span class="length-badge">{{ currentWordLength() }} Letters</span>
+      <span class="length-badge">{{ currentWordLength() }}L</span>
     </button>
 
     @if (isAuthenticated()) {
@@ -22,7 +53,7 @@
           <span class="avatar-icon">👤</span>
           <span class="username">{{ currentUser()?.username }}</span>
         </a>
-        <button class="auth-btn logout-btn" (click)="logout()">Log Out</button>
+        <button type="button" class="auth-btn logout-btn" (click)="logout()">Log Out</button>
       </div>
     } @else {
       <div class="guest-actions">
@@ -33,12 +64,20 @@
   </div>
 </header>
 
+@if (isStatsOpen()) {
+  <app-stats-modal />
+}
+
+@if (isHowToPlayOpen()) {
+  <app-how-to-play-modal />
+}
+
 @if (isSettingsOpen()) {
   <div class="modal-backdrop" (click)="closeSettings()">
     <div class="modal-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
       <div class="modal-header">
         <h3>Game Settings</h3>
-        <button class="close-btn" (click)="closeSettings()" aria-label="Close">✕</button>
+        <button type="button" class="close-btn" (click)="closeSettings()" aria-label="Close">✕</button>
       </div>
 
       <div class="modal-content">
@@ -46,13 +85,14 @@
           <div class="setting-text">
             <span class="setting-title">Word Length</span>
             <span class="setting-description">
-              Choose the length of words to guess (3 to 8 letters). Each length features its own daily challenge!
+              Choose the length of words to guess (3 to 8 letters). Each length tracks its own daily challenge and streak!
             </span>
           </div>
 
           <div class="length-selector">
             @for (len of availableLengths; track len) {
               <button
+                type="button"
                 class="length-btn"
                 [class.active]="currentWordLength() === len"
                 (click)="selectWordLength(len)"
@@ -62,10 +102,68 @@
             }
           </div>
         </div>
+
+        <div class="setting-toggle-row">
+          <div class="setting-text">
+            <span class="setting-title">Hard Mode</span>
+            <span class="setting-description">
+              @if (activeGameInProgress()) {
+                Hard Mode can only be toggled before starting a round.
+              } @else {
+                Any revealed hints must be used in subsequent guesses.
+              }
+            </span>
+          </div>
+          <button
+            type="button"
+            class="toggle-switch"
+            role="switch"
+            [attr.aria-checked]="hardMode()"
+            [class.on]="hardMode()"
+            [disabled]="activeGameInProgress()"
+            (click)="toggleHardMode()"
+          >
+            <span class="toggle-knob"></span>
+          </button>
+        </div>
+
+        <div class="setting-toggle-row">
+          <div class="setting-text">
+            <span class="setting-title">Light Theme</span>
+            <span class="setting-description">Switch between dark and light appearance.</span>
+          </div>
+          <button
+            type="button"
+            class="toggle-switch"
+            role="switch"
+            [attr.aria-checked]="theme() === 'light'"
+            [class.on]="theme() === 'light'"
+            (click)="toggleTheme()"
+          >
+            <span class="toggle-knob"></span>
+          </button>
+        </div>
+
+        <div class="setting-toggle-row">
+          <div class="setting-text">
+            <span class="setting-title">High Contrast Mode</span>
+            <span class="setting-description">For improved color vision (orange and blue tiles).</span>
+          </div>
+          <button
+            type="button"
+            class="toggle-switch"
+            role="switch"
+            [attr.aria-checked]="highContrast()"
+            [class.on]="highContrast()"
+            (click)="toggleHighContrast()"
+          >
+            <span class="toggle-knob"></span>
+          </button>
+        </div>
       </div>
 
       <div class="modal-footer">
-        <button class="primary-btn" (click)="closeSettings()">Done</button>
+        <button type="button" class="primary-btn" (click)="closeSettings()">Done</button>
       </div>
     </div>
   </div>

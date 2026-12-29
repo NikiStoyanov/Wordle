@@ -68,4 +68,32 @@ describe('AuthService', () => {
     expect(service.currentUser()).toBeNull();
     expect(service.token()).toBeNull();
   });
+
+  it('should decode Admin role from JWT role claim and update isAdmin', () => {
+    const fakePayload = btoa(
+      JSON.stringify({ sub: '7', unique_name: 'admin', role: 'Admin', exp: 9999999999 })
+    );
+    const fakeToken = `header.${fakePayload}.signature`;
+
+    service.login({ username: 'admin', password: 'password' }).subscribe();
+    const req = httpTesting.expectOne(`${environment.apiUrl}/auth/login`);
+    req.flush({ token: fakeToken });
+
+    expect(service.currentUser()?.role).toBe('Admin');
+    expect(service.isAdmin()).toBe(true);
+  });
+
+  it('should default role to User when role claim is absent', () => {
+    const fakePayload = btoa(
+      JSON.stringify({ sub: '8', unique_name: 'regular', exp: 9999999999 })
+    );
+    const fakeToken = `header.${fakePayload}.signature`;
+
+    service.login({ username: 'regular', password: 'password' }).subscribe();
+    const req = httpTesting.expectOne(`${environment.apiUrl}/auth/login`);
+    req.flush({ token: fakeToken });
+
+    expect(service.currentUser()?.role).toBe('User');
+    expect(service.isAdmin()).toBe(false);
+  });
 });

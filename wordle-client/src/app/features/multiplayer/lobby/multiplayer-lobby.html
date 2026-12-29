@@ -1,0 +1,70 @@
+<div class="mp-container">
+  <div class="mp-layout">
+    <div class="mp-hero">
+      <h2>⚔️ Multiplayer Duel</h2>
+      <p>Challenge a friend head-to-head on the same secret word in real time.</p>
+    </div>
+
+    @if (errorMessage()) {
+      <div class="alert-error" role="alert">{{ errorMessage() }}</div>
+    }
+
+    <div class="cards-grid">
+      <div class="mp-card">
+        <h3>Create a Room</h3>
+        <p class="card-desc">Choose word length and share your 6-character code.</p>
+
+        <div class="length-pills">
+          @for (len of availableLengths; track len) {
+            <button
+              type="button"
+              class="pill"
+              [class.active]="selectedLength() === len"
+              (click)="selectLength(len)"
+            >
+              {{ len }}L
+            </button>
+          }
+        </div>
+
+        <button type="button" class="primary-btn" [disabled]="isCreating()" (click)="onCreateRoom()">
+          @if (isCreating()) {
+            Creating Room...
+          } @else {
+            Create {{ selectedLength() }}-Letter Match
+          }
+        </button>
+      </div>
+
+      <div class="mp-card">
+        <h3>Join by Code</h3>
+        <p class="card-desc">Enter the room code shared by your opponent.</p>
+
+        <form [formGroup]="joinForm" (ngSubmit)="onJoinRoom()" novalidate>
+          <input
+            type="text"
+            formControlName="roomCode"
+            placeholder="e.g. K7P9QM"
+            maxlength="12"
+            class="code-input"
+          />
+          <button
+            type="submit"
+            class="primary-btn secondary-accent"
+            [disabled]="isJoining() || joinForm.invalid"
+          >
+            @if (isJoining()) {
+              Joining...
+            } @else {
+              Join Match
+            }
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <div class="footer-nav">
+      <a routerLink="/" class="back-link">← Back to Singleplayer</a>
+    </div>
+  </div>
+</div>
