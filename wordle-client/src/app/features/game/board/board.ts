@@ -9,6 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { concatMap, from, toArray } from 'rxjs';
 import {
   LetterEvaluation,
   LetterState,
@@ -468,6 +469,17 @@ export class Board implements OnInit, OnDestroy {
         }
 
         if (isAuthenticated) {
+          const guestSaved = this.guestProgress.getDailyProgress(this.currentDailyDateIso, length);
+          if (
+            guestSaved &&
+            guestSaved.guesses.length > 0 &&
+            (status.previousGuesses?.length ?? 0) === 0 &&
+            !status.isGameOver
+          ) {
+            this.syncGuestDailyGuesses(length, guestSaved.guesses, requestVersion);
+            return;
+          }
+
           this.applyLoadedBoard(
             length,
             status.previousGuesses ?? [],
@@ -496,6 +508,78 @@ export class Board implements OnInit, OnDestroy {
         }
       },
     });
+  }
+
+  private syncGuestDailyGuesses(
+    length: number,
+    guestGuesses: PreviousGuessDto[],
+    requestVersion: number
+  ): void {
+    const words = guestGuesses
+      .map((g) => g.guess?.trim().toUpperCase())
+      .filter((w): w is string => !!w && w.length === length);
+
+    if (words.length === 0) {
+      this.isLoading.set(false);
+      return;
+    }
+
+    this.isLoading.set(true);
+    from(words)
+      .pipe(
+        concatMap((word) => this.gameService.submitGuess(word, length, 'en', false)),
+        toArray()
+      )
+      .subscribe({
+        next: (results) => {
+          this.guestProgress.clearDailyProgress(this.currentDailyDateIso, length);
+          if (
+            requestVersion !== this.activeLoadVersion ||
+            length !== this.wordLength() ||
+            this.gameMode() !== 'daily'
+          ) {
+            return;
+          }
+          this.isLoading.set(false);
+          const syncedGuesses: PreviousGuessDto[] = results.map((res, idx) => ({
+            guess: words[idx],
+            evaluations: res.evaluations,
+          }));
+          const last = results[results.length - 1];
+          this.applyLoadedBoard(
+            length,
+            syncedGuesses,
+            last?.isGameOver ?? false,
+            last?.isWon ?? false,
+            last?.correctWord ?? null,
+            true
+          );
+        },
+        error: () => {
+          if (requestVersion !== this.activeLoadVersion) {
+            return;
+          }
+          this.gameService.getTodayChallenge(length).subscribe({
+            next: (freshStatus) => {
+              if (requestVersion !== this.activeLoadVersion) return;
+              this.isLoading.set(false);
+              this.applyLoadedBoard(
+                length,
+                freshStatus.previousGuesses ?? [],
+                freshStatus.isGameOver,
+                freshStatus.isSolved,
+                freshStatus.correctWord ?? null,
+                true
+              );
+            },
+            error: () => {
+              if (requestVersion === this.activeLoadVersion) {
+                this.isLoading.set(false);
+              }
+            },
+          });
+        },
+      });
   }
 
   private loadPracticeGame(length: number, requestVersion: number): void {

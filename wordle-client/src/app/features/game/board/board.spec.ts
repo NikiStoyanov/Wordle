@@ -7,6 +7,7 @@ import { vi } from 'vitest';
 import { Board } from './board';
 import { AuthService } from '../../../core/services/auth.service';
 import { GameService } from '../../../core/services/game.service';
+import { GuestProgressService } from '../../../core/services/guest-progress.service';
 import { SettingsService } from '../../../core/services/settings.service';
 import {
   DailyChallengeResultDto,
@@ -238,5 +239,59 @@ describe('Board Component', () => {
 
     expect(component.isWon()).toBe(true);
     expect(component.revealedAnswer()).toBe('CRANE');
+  });
+
+  it('should sync guest daily guesses from localStorage when logging into an unplayed daily challenge', async () => {
+    const guestProgress = TestBed.inject(GuestProgressService);
+    guestProgress.saveDailyProgress('2026-12-18', 5, {
+      date: '2026-12-18',
+      wordLength: 5,
+      isSolved: false,
+      isGameOver: false,
+      guesses: [
+        {
+          guess: 'CRANE',
+          evaluations: [
+            { letter: 'C', state: 'absent' },
+            { letter: 'R', state: 'present' },
+            { letter: 'A', state: 'absent' },
+            { letter: 'N', state: 'absent' },
+            { letter: 'E', state: 'correct' },
+          ],
+        },
+        {
+          guess: 'STORE',
+          evaluations: [
+            { letter: 'S', state: 'absent' },
+            { letter: 'T', state: 'absent' },
+            { letter: 'O', state: 'absent' },
+            { letter: 'R', state: 'correct' },
+            { letter: 'E', state: 'correct' },
+          ],
+        },
+      ],
+    });
+
+    vi.spyOn(authService, 'isAuthenticated').mockReturnValue(true);
+    const submitSpy = vi.spyOn(gameService, 'submitGuess').mockImplementation((word) =>
+      of({
+        isWon: false,
+        isGameOver: false,
+        attemptsUsed: word === 'CRANE' ? 1 : 2,
+        evaluations: word.split('').map((letter) => ({ letter, state: 'Absent' })),
+      })
+    );
+
+    const newFixture = TestBed.createComponent(Board);
+    const newBoard = newFixture.componentInstance;
+    await newFixture.whenStable();
+
+    expect(submitSpy).toHaveBeenCalledTimes(2);
+    expect(submitSpy).toHaveBeenNthCalledWith(1, 'CRANE', 5, 'en', false);
+    expect(submitSpy).toHaveBeenNthCalledWith(2, 'STORE', 5, 'en', false);
+    expect(newBoard.currentRowIndex).toBe(2);
+    expect(newBoard.boardState[0].tiles.map((t) => t.letter).join('')).toBe('CRANE');
+    expect(newBoard.boardState[1].tiles.map((t) => t.letter).join('')).toBe('STORE');
+    expect(guestProgress.getDailyProgress('2026-12-18', 5)).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import { Register } from './features/auth/register/register';
 import { Profile } from './features/profile/profile';
 import { MultiplayerLobby } from './features/multiplayer/lobby/multiplayer-lobby';
 import { MultiplayerRoom } from './features/multiplayer/room/multiplayer-room';
+import { NotFound } from './features/not-found/not-found';
 import { adminGuard, authGuard, guestGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
@@ -16,8 +17,8 @@ export const routes: Routes = [
   { path: 'multiplayer/:roomCode', component: MultiplayerRoom, canActivate: [authGuard] },
   {
     path: 'admin',
-    canActivate: [adminGuard],
+    canMatch: [adminGuard],
     loadComponent: () => import('./features/admin/admin').then((m) => m.Admin),
   },
-  { path: '**', redirectTo: '' },
+  { path: '**', component: NotFound },
 ];

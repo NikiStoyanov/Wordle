@@ -32,25 +32,23 @@ describe('Auth Guards', () => {
     expect(router.serializeUrl(result as UrlTree)).toBe('/');
   });
 
-  it('adminGuard allows authenticated admin users', () => {
+  it('adminGuard matches route for authenticated admin users', () => {
     vi.spyOn(authService, 'isAuthenticated').mockReturnValue(true);
     vi.spyOn(authService, 'isAdmin').mockReturnValue(true);
-    const result = TestBed.runInInjectionContext(() => adminGuard({} as any, {} as any));
+    const result = TestBed.runInInjectionContext(() => adminGuard({} as any, [], {} as any));
     expect(result).toBe(true);
   });
 
-  it('adminGuard redirects non-admin authenticated users to /', () => {
+  it('adminGuard returns false for non-admin authenticated users so wildcard 404 handles /admin', () => {
     vi.spyOn(authService, 'isAuthenticated').mockReturnValue(true);
     vi.spyOn(authService, 'isAdmin').mockReturnValue(false);
-    const result = TestBed.runInInjectionContext(() => adminGuard({} as any, {} as any));
-    expect(result instanceof UrlTree).toBe(true);
-    expect(router.serializeUrl(result as UrlTree)).toBe('/');
+    const result = TestBed.runInInjectionContext(() => adminGuard({} as any, [], {} as any));
+    expect(result).toBe(false);
   });
 
-  it('adminGuard redirects unauthenticated users to /login', () => {
+  it('adminGuard returns false for unauthenticated users so wildcard 404 handles /admin', () => {
     vi.spyOn(authService, 'isAuthenticated').mockReturnValue(false);
-    const result = TestBed.runInInjectionContext(() => adminGuard({} as any, {} as any));
-    expect(result instanceof UrlTree).toBe(true);
-    expect(router.serializeUrl(result as UrlTree)).toBe('/login');
+    const result = TestBed.runInInjectionContext(() => adminGuard({} as any, [], {} as any));
+    expect(result).toBe(false);
   });
 });

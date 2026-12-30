@@ -46,6 +46,15 @@ export class GuestProgressService {
     this.writeStorage(`${DAILY_PREFIX}${dateKey}_${length}`, JSON.stringify(progress));
   }
 
+  clearDailyProgress(dateIso: string, length: number): void {
+    const dateKey = this.toDateKey(dateIso);
+    try {
+      localStorage.removeItem(`${DAILY_PREFIX}${dateKey}_${length}`);
+    } catch {
+      // ignore
+    }
+  }
+
   recordGuestDailyCompletion(
     dateIso: string,
     length: number,
