@@ -1,0 +1,138 @@
+name: CI / CD (Azure API + Firebase Client)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: wordle-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: Build & Test Backend (.NET 10)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore backend
+        run: dotnet restore Wordle.Server/Wordle.Server.slnx
+
+      - name: Build backend
+        run: dotnet build Wordle.Server/Wordle.Server.slnx --no-restore --configuration Release
+
+      - name: Run backend tests
+        run: dotnet test Wordle.Server/Wordle.Server.Tests/Wordle.Server.Tests.csproj --no-build --configuration Release
+
+      - name: Publish API for Azure App Service
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        run: dotnet publish Wordle.Server/Wordle.Server.Api/Wordle.Server.Api.csproj --configuration Release --no-restore --output ./publish/api
+
+      - name: Upload API artifact
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-publish
+          path: ./publish/api
+          retention-days: 1
+
+  frontend:
+    name: Build & Test Frontend (Angular 22)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wordle-client
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: wordle-client/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm test -- --watch=false
+
+      - name: Configure production API URL
+        if: vars.API_URL != ''
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          node -e "const fs = require('fs'); const url = process.env.API_URL.replace(/\/+$/, ''); fs.writeFileSync('src/environments/environment.ts', 'export const environment = {\n  production: true,\n  apiUrl: ' + JSON.stringify(url) + '\n};\n');"
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Upload client artifact
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-dist
+          path: wordle-client/dist/wordle-client/browser
+          retention-days: 1
+
+  deploy-api:
+    name: Deploy API to Azure App Service
+    needs: [ backend, frontend ]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Download API artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: api-publish
+          path: ./publish/api
+
+      - name: Login to Azure (Entra ID OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy to Azure App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          package: ./publish/api
+
+  deploy-client:
+    name: Deploy Client to Firebase Hosting
+    needs: [ backend, frontend ]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download client artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: client-dist
+          path: wordle-client/dist/wordle-client/browser
+
+      - name: Deploy to Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ${{ vars.FIREBASE_PROJECT_ID }}
+          channelId: live
+          entryPoint: ./wordle-client
