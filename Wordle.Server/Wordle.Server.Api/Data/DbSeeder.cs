@@ -267,11 +267,6 @@ public static class DbSeeder
         table.Columns.Add("IsActive", typeof(bool));
         table.Columns.Add("IsAnswerCandidate", typeof(bool));
 
-        foreach (var w in words)
-        {
-            table.Rows.Add(w.Text, w.Length, w.Language, w.IsActive, w.IsAnswerCandidate);
-        }
-
         var shouldClose = connection.State != ConnectionState.Open;
         if (shouldClose)
         {
@@ -293,7 +288,19 @@ public static class DbSeeder
             bulkCopy.ColumnMappings.Add("IsActive", "IsActive");
             bulkCopy.ColumnMappings.Add("IsAnswerCandidate", "IsAnswerCandidate");
 
-            await bulkCopy.WriteToServerAsync(table);
+            const int chunkSize = 10000;
+            for (int i = 0; i < words.Count; i += chunkSize)
+            {
+                table.Clear();
+                var end = Math.Min(i + chunkSize, words.Count);
+                for (int j = i; j < end; j++)
+                {
+                    var w = words[j];
+                    table.Rows.Add(w.Text, w.Length, w.Language, w.IsActive, w.IsAnswerCandidate);
+                }
+
+                await bulkCopy.WriteToServerAsync(table);
+            }
         }
         finally
         {
