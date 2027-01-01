@@ -1,6 +1,8 @@
 # Wordle Full-Stack Platform — Пълен технически анализ и описание на проекта
 
-Този документ предоставя актуален анализ на състоянието на проекта към **28.12.2026**, списък с оставащата работа/техническия дълг, подробно обяснение на вътрешната работа на сървъра и клиента, както и пълен справочник на файловете в репозитория.
+> **Актуализация (01.01.2027):** Проектът е завършен и деплойнат на [https://wordle-game-challenge.web.app](https://wordle-game-challenge.web.app) (Firebase Hosting + Azure App Service с Entra ID OIDC & Managed Identity към Azure SQL). След първоначалния анализ по-долу бяха добавени: премахване на имейли/SendGrid (username-only auth), двуезична **EN / BG** поддръжка (163k български думи + кирилска клавиатура + `PUT /api/auth/language`), 404 защита за `/admin`, guest-to-account sync, lazy-loaded маршрути (`374 kB` initial bundle), SignalR `onreconnected` синхронизация, Multiplayer Hard Mode + История + Класация, фоново почистване (`RoomCleanupService`), диалози за потвърждение в Админ панела и [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml).
+
+Този документ предоставя подробен технически справочник на вътрешната работа на сървъра и клиента.
 
 ---
 

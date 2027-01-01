@@ -1,18 +1,29 @@
-# Wordle Full-Stack Application
+# Wordle Full-Stack Platform (EN / BG)
 
-Full-stack Wordle platform built with **ASP.NET Core (.NET 10)**, **Entity Framework Core (SQL Server)**, **SignalR**, and **Angular 22**.
+**Live Demo:** [https://wordle-game-challenge.web.app](https://wordle-game-challenge.web.app)
+
+Full-stack bilingual (**English & Bulgarian**) Wordle platform built with **ASP.NET Core (.NET 10)**, **Entity Framework Core (SQL Server / Azure SQL)**, **SignalR**, and **Angular 22**.
 
 ## Features
 
+- **Bilingual Support (EN / BG)**:
+  - Unified **EN / BG** language switcher in the header and settings — switches both the UI (including Admin Panel) and the word dictionary.
+  - Curated 3–8 letter dictionaries for both **English** (370k+ valid words, 4.7k answer candidates) and **Bulgarian** (163k+ Cyrillic words, 5.7k answer candidates) with a 30-letter Bulgarian Cyrillic keyboard layout.
+  - Syncs `PreferredLanguage` for authenticated accounts and separates guest progress/stats by language.
 - **Singleplayer Daily & Practice Modes**:
   - Word lengths from **3 to 8 letters** with curated answer pools and full dictionary validation.
   - **Per-length streaks and statistics** (`CurrentStreak`, `MaxStreak`, `Win %`, `Guess Distribution 1–6`).
-  - **Guest Mode** (local progress persistence) and unlimited **Practice / Free Play** mode.
+  - **Guest Mode** with automatic guest-to-account daily guess sync upon login, plus unlimited **Practice / Free Play** mode.
   - **Hard Mode**, **High Contrast Mode**, **Light/Dark Theme**, **Stats Modal** with live UTC countdown, and emoji **Share**.
-- **Accounts (Username-based)**:
-  - Registration, login, JWT authentication, profile management (username update, password change, account deletion), and role-based Admin Panel (`/admin`).
+- **Accounts & Admin Panel**:
+  - Username-based registration & login with JWT authentication, BCrypt password hashing, profile management, and soft-delete anonymization.
+  - Role-based **Admin Panel** (`/admin`, lazy-loaded and guarded via `CanMatchFn` falling through to a themed 404 page for non-admins) with overview metrics, user management, EN/BG dictionary CRUD, daily challenge overrides, active match moderation, and confirmation dialogs for destructive actions.
 - **Real-Time Multiplayer (SignalR)**:
-  - Create or join private match rooms by code, compete head-to-head on the same secret word, view live opponent color progress, and rematch.
+  - Create or join private 6-character rooms, compete head-to-head on the same secret word, view live opponent color progress, and rematch.
+  - **Multiplayer Hard Mode**, automatic **SignalR `onreconnected` state sync**, **Match History**, **Global Leaderboard**, and background cleanup (`RoomCleanupService`) of abandoned waiting rooms and stale practice sessions.
+- **Performance & Deployment**:
+  - Lazy-loaded feature routes (`@microsoft/signalr` split out of the initial bundle; initial bundle `< 380 kB`).
+  - Automated CI/CD via GitHub Actions to **Azure App Service** (Microsoft Entra ID OIDC + Managed Identity to Azure SQL) and **Firebase Hosting**.
 
 ## Local Development Setup
 
@@ -29,7 +40,7 @@ Full-stack Wordle platform built with **ASP.NET Core (.NET 10)**, **Entity Frame
    dotnet user-secrets set "Jwt:Key" "YOUR_SECURE_32_PLUS_CHAR_SECRET_KEY"
    ```
 
-2. Run the API (EF Core migrations and dictionary seeding execute automatically on startup):
+2. Run the API (EF Core migrations, EN/BG dictionary seeding, and daily challenges execute automatically on startup):
    ```bash
    dotnet run --project Wordle.Server/Wordle.Server.Api
    ```
@@ -67,7 +78,7 @@ The workflow [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) runs b
 ### 2. GitHub Repository Variables (`Settings -> Secrets and variables -> Actions -> Variables`)
 * `AZURE_WEBAPP_NAME` — exact name of your Azure App Service (e.g. `wordle-api`).
 * `API_URL` — full backend API base URL (e.g. `https://wordle-api.azurewebsites.net/api`).
-* `FIREBASE_PROJECT_ID` — your Firebase Project ID (e.g. `wordle-game-12345`).
+* `FIREBASE_PROJECT_ID` — your Firebase Project ID (e.g. `wordle-game-challenge`).
 
 ### 3. Azure App Service & Azure SQL (Entra ID / Managed Identity)
 * Enable **System-assigned Managed Identity** on the App Service, then grant it access in the `Wordle` Azure SQL database:
@@ -81,8 +92,7 @@ The workflow [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) runs b
   * `ConnectionStrings__DefaultConnection` = `Server=tcp:<server>.database.windows.net,1433;Database=Wordle;Authentication=Active Directory Default;Encrypt=True;TrustServerCertificate=False;`
   * `Jwt__Key` — strong secret key (minimum 32 bytes)
   * `Jwt__Issuer` = `WordleServer`, `Jwt__Audience` = `WordleClients`
-  * `AllowedOrigins__0` = `https://<firebase-project-id>.web.app`
-  * `AllowedOrigins__1` = `https://<firebase-project-id>.firebaseapp.com`
+  * `AllowedOrigins__0` = `https://wordle-game-challenge.web.app`
+  * `AllowedOrigins__1` = `https://wordle-game-challenge.firebaseapp.com`
   * `AdminSeed__Username` & `AdminSeed__Password` — initial production admin credentials
-* Enable **WebSockets: On** in App Service General Settings (required for SignalR Multiplayer)
 * Optional Health Check path: `/health`
