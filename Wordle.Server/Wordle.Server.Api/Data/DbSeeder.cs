@@ -1,7 +1,10 @@
 namespace Wordle.Server.Api.Data;
 
+using System.Data;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Entities;
+using Infrastructure;
 
 public static class DbSeeder
 {
@@ -14,18 +17,27 @@ public static class DbSeeder
         WordleDbContext context,
         string dictionariesPath,
         ILogger logger,
-        IEnumerable<string>? configuredFiles = null)
+        DictionariesSettings? settings = null)
     {
         await context.Database.MigrateAsync();
 
-        var englishFiles = configuredFiles?.Where(f => !string.IsNullOrWhiteSpace(f)).ToArray();
-        if (englishFiles == null || englishFiles.Length == 0)
-        {
-            englishFiles = new[] { "english.txt" };
-        }
+        var languages = settings?.Languages is { Count: > 0 }
+            ? settings.Languages
+            : new DictionariesSettings().Languages;
 
-        await SeedLanguageWordsAsync(context, dictionariesPath, "en", englishFiles, "english-answers.txt", logger);
-        await SeedLanguageWordsAsync(context, dictionariesPath, "bg", new[] { "bulgarian.txt" }, "bulgarian-answers.txt", logger);
+        foreach (var (lang, cfg) in languages)
+        {
+            var wordFiles = cfg.WordFiles.Where(f => !string.IsNullOrWhiteSpace(f)).ToArray();
+            if (wordFiles.Length == 0) continue;
+
+            await SeedLanguageWordsAsync(
+                context,
+                dictionariesPath,
+                lang.Trim().ToLowerInvariant(),
+                wordFiles,
+                cfg.AnswersFile,
+                logger);
+        }
     }
 
     public static async Task SeedLanguageWordsAsync(
@@ -93,12 +105,19 @@ public static class DbSeeder
                 IsAnswerCandidate = !hasCuratedAnswers || answerCandidates.Contains(w)
             }).ToList();
 
-            const int batchSize = 5000;
-            for (int i = 0; i < wordsToAdd.Count; i += batchSize)
+            if (context.Database.IsSqlServer() && context.Database.GetDbConnection() is SqlConnection sqlConnection)
             {
-                var batch = wordsToAdd.Skip(i).Take(batchSize);
-                await context.Words.AddRangeAsync(batch);
-                await context.SaveChangesAsync();
+                await BulkInsertWordsAsync(sqlConnection, wordsToAdd);
+            }
+            else
+            {
+                const int batchSize = 5000;
+                for (int i = 0; i < wordsToAdd.Count; i += batchSize)
+                {
+                    var batch = wordsToAdd.Skip(i).Take(batchSize);
+                    await context.Words.AddRangeAsync(batch);
+                    await context.SaveChangesAsync();
+                }
             }
 
             logger.LogInformation(
@@ -237,5 +256,51 @@ public static class DbSeeder
 
         logger.LogInformation("Loaded {ValidCount} valid 3-8 letter words from {FileName}.", set.Count, Path.GetFileName(filePath));
         return set;
+    }
+
+    private static async Task BulkInsertWordsAsync(SqlConnection connection, List<Word> words)
+    {
+        var table = new DataTable();
+        table.Columns.Add("Text", typeof(string));
+        table.Columns.Add("Length", typeof(int));
+        table.Columns.Add("Language", typeof(string));
+        table.Columns.Add("IsActive", typeof(bool));
+        table.Columns.Add("IsAnswerCandidate", typeof(bool));
+
+        foreach (var w in words)
+        {
+            table.Rows.Add(w.Text, w.Length, w.Language, w.IsActive, w.IsAnswerCandidate);
+        }
+
+        var shouldClose = connection.State != ConnectionState.Open;
+        if (shouldClose)
+        {
+            await connection.OpenAsync();
+        }
+
+        try
+        {
+            using var bulkCopy = new SqlBulkCopy(connection)
+            {
+                DestinationTableName = "dbo.Words",
+                BatchSize = 10000,
+                BulkCopyTimeout = 300
+            };
+
+            bulkCopy.ColumnMappings.Add("Text", "Text");
+            bulkCopy.ColumnMappings.Add("Length", "Length");
+            bulkCopy.ColumnMappings.Add("Language", "Language");
+            bulkCopy.ColumnMappings.Add("IsActive", "IsActive");
+            bulkCopy.ColumnMappings.Add("IsAnswerCandidate", "IsAnswerCandidate");
+
+            await bulkCopy.WriteToServerAsync(table);
+        }
+        finally
+        {
+            if (shouldClose && connection.State == ConnectionState.Open)
+            {
+                await connection.CloseAsync();
+            }
+        }
     }
 }

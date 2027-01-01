@@ -21,6 +21,7 @@ public class TokenService
         var secretKey = jwtSettings["Key"]!;
         var issuer = jwtSettings["Issuer"];
         var audience = jwtSettings["Audience"];
+        var expiryDays = jwtSettings.GetValue<int?>("ExpiryDays") ?? 7;
 
         var claims = new[]
         {
@@ -36,7 +37,7 @@ public class TokenService
         var tokenDescriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(claims),
-            Expires = DateTime.UtcNow.AddDays(7),
+            Expires = DateTime.UtcNow.AddDays(expiryDays),
             Issuer = issuer,
             Audience = audience,
             SigningCredentials = credentials
