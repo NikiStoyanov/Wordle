@@ -41,8 +41,18 @@ export class AuthService {
       .pipe(tap((res) => this.handleAuthSuccess(res.token)));
   }
 
-  getProfile(): Observable<UserProfile> {
-    return this.http.get<UserProfile>(`${this.baseUrl}/me`);
+  getProfile(language?: string): Observable<UserProfile> {
+    const params: Record<string, string> = {};
+    if (language) {
+      params['language'] = language;
+    }
+    return this.http.get<UserProfile>(`${this.baseUrl}/me`, { params });
+  }
+
+  updatePreferredLanguage(language: string): Observable<{ language: string; message: string }> {
+    return this.http.put<{ language: string; message: string }>(`${this.baseUrl}/language`, {
+      language,
+    });
   }
 
   updateUsername(dto: UpdateUsernameDto): Observable<AuthResponse> {

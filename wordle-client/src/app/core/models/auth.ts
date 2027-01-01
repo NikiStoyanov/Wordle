@@ -27,6 +27,7 @@ export interface UserProfile {
   id: number;
   username: string;
   role?: UserRole;
+  preferredLanguage?: string;
   currentStreak: number;
   maxStreak: number;
   totalGamesPlayed: number;

@@ -36,11 +36,18 @@ public class UserDto
     public int Id { get; set; }
     public string Username { get; set; } = string.Empty;
     public UserRole Role { get; set; } = UserRole.User;
+    public string PreferredLanguage { get; set; } = "en";
     public int CurrentStreak { get; set; }
     public int MaxStreak { get; set; }
     public int TotalGamesPlayed { get; set; }
     public int TotalGamesWon { get; set; }
     public List<UserStatsDto> StatsByLength { get; set; } = new();
+}
+
+public class UpdateLanguageDto
+{
+    [Required(ErrorMessage = "Language is required.")]
+    public string Language { get; set; } = "en";
 }
 
 public class UpdateUsernameDto

@@ -70,7 +70,7 @@ describe('StatsModal', () => {
     await component.shareResult();
 
     expect(writeTextSpy).toHaveBeenCalledWith(
-      'Wordle (5 Letters) 2026-12-18 2/6*\n\n⬛🟨⬛⬛🟩\n🟩🟩🟩🟩🟩'
+      'Wordle EN (5L) 2026-12-18 2/6*\n\n⬛🟨⬛⬛🟩\n🟩🟩🟩🟩🟩'
     );
   });
 });

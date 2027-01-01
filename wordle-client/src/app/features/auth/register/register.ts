@@ -9,6 +9,7 @@ import {
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
+import { I18nService } from '../../../core/services/i18n.service';
 
 export const passwordsMatchValidator: ValidatorFn = (
   control: AbstractControl
@@ -31,6 +32,8 @@ export class Register {
   private readonly fb = inject(FormBuilder);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  readonly i18n = inject(I18nService);
+  readonly t = this.i18n.translations;
 
   readonly isLoading = signal(false);
   readonly errorMessage = signal<string | null>(null);
@@ -75,11 +78,7 @@ export class Register {
         },
         error: (err) => {
           this.isLoading.set(false);
-          const message =
-            err?.error?.message ||
-            err?.error?.Message ||
-            'Registration failed. Please try again.';
-          this.errorMessage.set(message);
+          this.errorMessage.set(this.i18n.translateError(err, this.t().auth.registerFailed));
         },
       });
   }

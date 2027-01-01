@@ -1,6 +1,7 @@
 import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
+import { getKeyboardLayout } from '../../../core/i18n/keyboard-layouts';
 import { AuthService } from '../../../core/services/auth.service';
 import { I18nService } from '../../../core/services/i18n.service';
 import { MultiplayerService } from '../../../core/services/multiplayer.service';
@@ -22,9 +23,12 @@ export class MultiplayerRoom implements OnInit, OnDestroy {
   private readonly authService = inject(AuthService);
   private readonly multiplayerService = inject(MultiplayerService);
   readonly i18n = inject(I18nService);
+  readonly t = this.i18n.translations;
 
-  readonly keyboardLayout = computed(() => this.i18n.keyboardLayout());
   readonly matchState = signal<MatchStateDto | null>(null);
+  readonly keyboardLayout = computed(() =>
+    getKeyboardLayout(this.matchState()?.language || this.i18n.gameLanguage())
+  );
   readonly isLoading = signal(true);
   readonly isSubmitting = signal(false);
   readonly toastMessage = signal<string | null>(null);
@@ -43,16 +47,22 @@ export class MultiplayerRoom implements OnInit, OnDestroy {
 
   readonly opponentUsername = computed(() => {
     const m = this.matchState();
-    if (!m) return 'Opponent';
-    return m.isCurrentUserHost ? m.guestUsername || 'Waiting...' : m.hostUsername;
+    if (!m) return this.t().multiplayer.opponentDefault;
+    return m.isCurrentUserHost
+      ? m.guestUsername || this.t().admin.statusWaiting
+      : m.hostUsername;
   });
 
   readonly resultHeadline = computed(() => {
     const m = this.matchState();
     const myId = this.authService.currentUser()?.id;
     if (!m || m.status !== 'Finished') return '';
-    if (m.isDraw) return "It's a Draw! 🤝";
-    return m.winnerId === myId ? 'You Won! 🏆' : `${this.opponentUsername()} Won`;
+    if (m.isDraw) return this.t().multiplayer.drawResult;
+    return m.winnerId === myId
+      ? this.t().multiplayer.youWon
+      : this.i18n.format(this.t().multiplayer.opponentWon, {
+          username: this.opponentUsername(),
+        });
   });
 
   ngOnInit(): void {
@@ -78,7 +88,11 @@ export class MultiplayerRoom implements OnInit, OnDestroy {
             status: 'InProgress',
             startedAtUtc: evt.startedAtUtc,
           });
-          this.showToast(`${evt.guestUsername} joined! Match started!`);
+          this.showToast(
+            this.i18n.format(this.t().multiplayer.opponentJoinedToast, {
+              username: evt.guestUsername,
+            })
+          );
         }
       })
     );
@@ -115,6 +129,19 @@ export class MultiplayerRoom implements OnInit, OnDestroy {
           this.multiplayerService.joinRoom(evt.rematchRoomCode).subscribe({
             next: () => this.router.navigate(['/multiplayer', evt.rematchRoomCode]),
             error: () => this.router.navigate(['/multiplayer', evt.rematchRoomCode]),
+          });
+        }
+      })
+    );
+
+    this.subs.add(
+      this.multiplayerService.reconnected$.subscribe((reconnectedCode) => {
+        if (reconnectedCode && reconnectedCode === this.activeRoomCode) {
+          this.multiplayerService.getMatchState(reconnectedCode).subscribe({
+            next: (freshState) => {
+              this.onMatchLoaded(freshState, false);
+              this.showToast(this.t().multiplayer.reconnectedToast);
+            },
           });
         }
       })
@@ -158,7 +185,8 @@ export class MultiplayerRoom implements OnInit, OnDestroy {
       }
     } else if (this.keyboardLayout().letterPattern.test(key)) {
       if (this.currentTileIndex < state.wordLength && this.currentRowIndex < this.MAX_ROWS) {
-        this.boardState[this.currentRowIndex].tiles[this.currentTileIndex].letter = key.toUpperCase();
+        this.boardState[this.currentRowIndex].tiles[this.currentTileIndex].letter =
+          key.toUpperCase();
         this.currentTileIndex++;
       }
     }
@@ -176,7 +204,7 @@ export class MultiplayerRoom implements OnInit, OnDestroy {
       this.copiedCode.set(true);
       setTimeout(() => this.copiedCode.set(false), 2000);
     } catch {
-      this.showToast(`Room code: ${code}`);
+      this.showToast(this.i18n.format(this.t().multiplayer.roomCodeCopiedToast, { code }));
     }
   }
 
@@ -189,6 +217,8 @@ export class MultiplayerRoom implements OnInit, OnDestroy {
           this.router.navigate(['/multiplayer']);
         }
       },
+      error: (err) =>
+        this.showToast(this.i18n.translateError(err, this.t().multiplayer.failedForfeit)),
     });
   }
 
@@ -198,7 +228,8 @@ export class MultiplayerRoom implements OnInit, OnDestroy {
       next: (rematch) => {
         this.router.navigate(['/multiplayer', rematch.roomCode]);
       },
-      error: (err) => this.showToast(this.i18n.translateError(err, 'Unable to start rematch.')),
+      error: (err) =>
+        this.showToast(this.i18n.translateError(err, this.t().multiplayer.failedRematch)),
     });
   }
 
@@ -212,21 +243,21 @@ export class MultiplayerRoom implements OnInit, OnDestroy {
     this.multiplayerService.getMatchState(roomCode).subscribe({
       next: (state) => this.onMatchLoaded(state),
       error: () => {
-        // Attempt auto-join if user opened an invite URL directly
         this.multiplayerService.joinRoom(roomCode).subscribe({
           next: (joinedState) => this.onMatchLoaded(joinedState),
           error: (err) => {
             this.isLoading.set(false);
-            this.showToast(this.i18n.translateError(err, 'Room not available.'));
+            this.showToast(this.i18n.translateError(err, this.t().multiplayer.failedLoadRoom));
           },
         });
       },
     });
   }
 
-  private onMatchLoaded(state: MatchStateDto): void {
+  private onMatchLoaded(state: MatchStateDto, connectSignalR = true): void {
     this.isLoading.set(false);
     this.matchState.set(state);
+    this.keyboardStates.clear();
     this.initBoards(state.wordLength);
 
     state.myGuesses.forEach((g, rIdx) => {
@@ -247,7 +278,9 @@ export class MultiplayerRoom implements OnInit, OnDestroy {
       }
     });
 
-    void this.multiplayerService.connectAndJoinGroup(state.roomCode);
+    if (connectSignalR) {
+      void this.multiplayerService.connectAndJoinGroup(state.roomCode);
+    }
   }
 
   private submitGuess(): void {
@@ -256,7 +289,7 @@ export class MultiplayerRoom implements OnInit, OnDestroy {
 
     if (this.currentTileIndex !== state.wordLength) {
       this.triggerShake(this.currentRowIndex);
-      this.showToast('Not enough letters');
+      this.showToast(this.t().board.notEnoughLetters);
       return;
     }
 
@@ -291,7 +324,7 @@ export class MultiplayerRoom implements OnInit, OnDestroy {
       error: (err) => {
         this.isSubmitting.set(false);
         this.triggerShake(this.currentRowIndex);
-        this.showToast(this.i18n.translateError(err, 'Not in word list'));
+        this.showToast(this.i18n.translateError(err, this.t().board.notInWordList));
       },
     });
   }

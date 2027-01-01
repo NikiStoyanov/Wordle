@@ -5,6 +5,7 @@ export type MatchStatus = 'Waiting' | 'InProgress' | 'Finished' | 'Cancelled';
 export interface CreateMatchDto {
   length?: number;
   language?: string;
+  hardMode?: boolean;
 }
 
 export interface SubmitMatchGuessDto {
@@ -15,6 +16,7 @@ export interface MatchStateDto {
   roomCode: string;
   wordLength: number;
   language: string;
+  hardMode?: boolean;
   status: MatchStatus;
   hostId: number;
   hostUsername: string;
@@ -77,4 +79,29 @@ export interface MatchFinishedEvent {
 export interface RematchCreatedEvent {
   rematchRoomCode: string;
   initiatedByUserId: number;
+}
+
+export interface MatchHistoryItemDto {
+  roomCode: string;
+  wordLength: number;
+  language: string;
+  hardMode: boolean;
+  status: MatchStatus;
+  opponentUsername: string;
+  result: 'Won' | 'Lost' | 'Draw' | 'Cancelled';
+  targetWord?: string | null;
+  myAttempts: number;
+  createdAtUtc: string;
+  finishedAtUtc?: string | null;
+}
+
+export interface LeaderboardEntryDto {
+  rank: number;
+  userId: number;
+  username: string;
+  matchesPlayed: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  winRate: number;
 }

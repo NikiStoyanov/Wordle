@@ -83,6 +83,9 @@ namespace Wordle.Server.Api.Data.Migrations
                     b.Property<bool>("GuestSolved")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("HardMode")
+                        .HasColumnType("bit");
+
                     b.Property<int>("HostAttemptsCount")
                         .HasColumnType("int");
 

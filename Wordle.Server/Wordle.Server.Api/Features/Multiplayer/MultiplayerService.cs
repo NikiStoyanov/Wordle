@@ -48,6 +48,7 @@ public class MultiplayerService
             Word = word,
             WordLength = dto.Length,
             Language = cleanLanguage,
+            HardMode = dto.HardMode,
             Status = MatchStatus.Waiting,
             CreatedAt = DateTime.UtcNow
         };
@@ -126,6 +127,11 @@ public class MultiplayerService
         }
 
         var guesses = DeserializeGuesses(isHost ? match.HostGuessesState : match.GuestGuessesState);
+        if (match.HardMode)
+        {
+            _gameService.ValidateHardMode(cleanGuess, guesses, match.Word.Text);
+        }
+
         var evaluation = _gameService.EvaluateGuess(cleanGuess, match.Word.Text);
 
         guesses.Add(cleanGuess);
@@ -219,13 +225,121 @@ public class MultiplayerService
         var newMatch = await CreateRoomAsync(userId, new CreateMatchDto
         {
             Length = oldMatch.WordLength,
-            Language = oldMatch.Language
+            Language = oldMatch.Language,
+            HardMode = oldMatch.HardMode
         });
 
         oldMatch.RematchRoomCode = newMatch.RoomCode;
         await _context.SaveChangesAsync();
 
         return newMatch;
+    }
+
+    public async Task<List<MatchHistoryItemDto>> GetMatchHistoryAsync(int userId, int limit = 20)
+    {
+        var safeLimit = Math.Clamp(limit, 1, 50);
+        var matches = await _context.MultiplayerMatches
+            .Include(m => m.Host)
+            .Include(m => m.Guest)
+            .Include(m => m.Word)
+            .Where(m =>
+                (m.HostId == userId || m.GuestId == userId) &&
+                (m.Status == MatchStatus.Finished || m.Status == MatchStatus.Cancelled))
+            .OrderByDescending(m => m.FinishedAtUtc ?? m.CreatedAt)
+            .Take(safeLimit)
+            .ToListAsync();
+
+        return matches.Select(m =>
+        {
+            var isHost = m.HostId == userId;
+            var opponent = isHost ? (m.Guest?.Username ?? "—") : m.Host.Username;
+            var result = m.Status == MatchStatus.Cancelled
+                ? "Cancelled"
+                : m.WinnerId == null
+                    ? "Draw"
+                    : m.WinnerId == userId
+                        ? "Won"
+                        : "Lost";
+
+            return new MatchHistoryItemDto
+            {
+                RoomCode = m.RoomCode,
+                WordLength = m.WordLength,
+                Language = m.Language,
+                HardMode = m.HardMode,
+                Status = m.Status,
+                OpponentUsername = opponent,
+                Result = result,
+                TargetWord = m.Status == MatchStatus.Finished ? m.Word.Text : null,
+                MyAttempts = isHost ? m.HostAttemptsCount : m.GuestAttemptsCount,
+                CreatedAtUtc = m.CreatedAt,
+                FinishedAtUtc = m.FinishedAtUtc
+            };
+        }).ToList();
+    }
+
+    public async Task<List<LeaderboardEntryDto>> GetLeaderboardAsync(int limit = 15)
+    {
+        var safeLimit = Math.Clamp(limit, 1, 50);
+        var finished = await _context.MultiplayerMatches
+            .Include(m => m.Host)
+            .Include(m => m.Guest)
+            .Where(m => m.Status == MatchStatus.Finished && m.GuestId != null)
+            .ToListAsync();
+
+        var stats = new Dictionary<int, (string Username, int Played, int Wins, int Draws, int Losses)>();
+
+        void Record(int uid, string username, bool won, bool draw)
+        {
+            if (!stats.TryGetValue(uid, out var cur))
+            {
+                cur = (username, 0, 0, 0, 0);
+            }
+            stats[uid] = (
+                cur.Username,
+                cur.Played + 1,
+                cur.Wins + (won ? 1 : 0),
+                cur.Draws + (draw ? 1 : 0),
+                cur.Losses + (!won && !draw ? 1 : 0)
+            );
+        }
+
+        foreach (var m in finished)
+        {
+            var isDraw = m.WinnerId == null;
+            if (!m.Host.IsDeleted)
+            {
+                Record(m.HostId, m.Host.Username, m.WinnerId == m.HostId, isDraw);
+            }
+            if (m.Guest != null && !m.Guest.IsDeleted)
+            {
+                Record(m.Guest.Id, m.Guest.Username, m.WinnerId == m.Guest.Id, isDraw);
+            }
+        }
+
+        return stats
+            .Select(kv => new LeaderboardEntryDto
+            {
+                UserId = kv.Key,
+                Username = kv.Value.Username,
+                MatchesPlayed = kv.Value.Played,
+                Wins = kv.Value.Wins,
+                Draws = kv.Value.Draws,
+                Losses = kv.Value.Losses,
+                WinRate = kv.Value.Played > 0
+                    ? Math.Round((double)kv.Value.Wins / kv.Value.Played * 100.0, 1)
+                    : 0
+            })
+            .OrderByDescending(e => e.Wins)
+            .ThenByDescending(e => e.WinRate)
+            .ThenByDescending(e => e.MatchesPlayed)
+            .Take(safeLimit)
+            .Select((entry, idx) =>
+            {
+                entry.Rank = idx + 1;
+                return entry;
+            })
+            .ToList();
     }
 
     private Task<MultiplayerMatch?> GetMatchByRoomCodeAsync(string roomCode)
@@ -277,6 +391,7 @@ public class MultiplayerService
             RoomCode = match.RoomCode,
             WordLength = match.WordLength,
             Language = match.Language,
+            HardMode = match.HardMode,
             Status = match.Status,
             HostId = match.HostId,
             HostUsername = match.Host.Username,

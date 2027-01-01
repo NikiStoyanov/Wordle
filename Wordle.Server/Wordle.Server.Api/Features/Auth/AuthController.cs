@@ -34,12 +34,23 @@ public class AuthController : ApiControllerBase
 
     [Authorize]
     [HttpGet("me")]
-    public async Task<IActionResult> GetCurrentUser()
+    public async Task<IActionResult> GetCurrentUser([FromQuery] string? language = null)
     {
         if (!TryGetUserId(out int userId))
             return Unauthorized(new { ErrorCode = "INVALID_TOKEN", Message = "Invalid or missing token claims." });
 
-        return Ok(await _authService.GetCurrentUserAsync(userId));
+        return Ok(await _authService.GetCurrentUserAsync(userId, language));
+    }
+
+    [Authorize]
+    [HttpPut("language")]
+    public async Task<IActionResult> UpdatePreferredLanguage([FromBody] UpdateLanguageDto dto)
+    {
+        if (!TryGetUserId(out int userId))
+            return Unauthorized(new { ErrorCode = "INVALID_TOKEN", Message = "Invalid or missing token claims." });
+
+        var language = await _authService.UpdatePreferredLanguageAsync(userId, dto);
+        return Ok(new { Language = language, Message = "Preferred language updated successfully." });
     }
 
     [Authorize]

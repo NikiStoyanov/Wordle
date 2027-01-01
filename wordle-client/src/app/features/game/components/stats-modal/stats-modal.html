@@ -1,12 +1,12 @@
 <div class="modal-backdrop" (click)="close()">
   <div class="modal-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="stats-title">
     <div class="modal-header">
-      <h3 id="stats-title">Statistics</h3>
-      <button class="close-btn" (click)="close()" aria-label="Close">✕</button>
+      <h3 id="stats-title">{{ t().stats.title }} ({{ i18n.language().toUpperCase() }})</h3>
+      <button class="close-btn" (click)="close()" [attr.aria-label]="t().settings.close">✕</button>
     </div>
 
     <div class="modal-body">
-      <div class="length-tabs" role="tablist" aria-label="Stats by word length">
+      <div class="length-tabs" role="tablist" [attr.aria-label]="t().stats.tabsAria">
         @for (len of availableLengths; track len) {
           <button
             type="button"
@@ -14,34 +14,34 @@
             [class.active]="selectedLength() === len"
             (click)="selectLength(len)"
           >
-            {{ len }}L
+            {{ len }}{{ t().app.letterShort }}
           </button>
         }
       </div>
 
       @if (isLoading()) {
-        <div class="loading-state">Loading statistics...</div>
+        <div class="loading-state">{{ t().stats.loading }}</div>
       } @else {
         <div class="stats-row">
           <div class="stat-item">
             <span class="stat-value">{{ activeStats().totalGamesPlayed }}</span>
-            <span class="stat-label">Played</span>
+            <span class="stat-label">{{ t().stats.played }}</span>
           </div>
           <div class="stat-item">
             <span class="stat-value">{{ activeStats().winPercentage }}</span>
-            <span class="stat-label">Win %</span>
+            <span class="stat-label">{{ t().stats.winPct }}</span>
           </div>
           <div class="stat-item">
             <span class="stat-value">{{ activeStats().currentStreak }}</span>
-            <span class="stat-label">Current Streak</span>
+            <span class="stat-label">{{ t().stats.currentStreak }}</span>
           </div>
           <div class="stat-item">
             <span class="stat-value">{{ activeStats().maxStreak }}</span>
-            <span class="stat-label">Max Streak</span>
+            <span class="stat-label">{{ t().stats.maxStreak }}</span>
           </div>
         </div>
 
-        <h4 class="section-title">Guess Distribution ({{ selectedLength() }} Letters)</h4>
+        <h4 class="section-title">{{ i18n.format(t().stats.guessDistribution, { length: selectedLength() }) }}</h4>
         <div class="distribution-list">
           @for (row of distributionRows(); track row.attempt) {
             <div class="dist-row">
@@ -62,16 +62,16 @@
 
         <div class="modal-footer-actions">
           <div class="countdown-box">
-            <span class="countdown-label">Next Wordle</span>
+            <span class="countdown-label">{{ t().stats.nextWordle }}</span>
             <span class="countdown-timer">{{ countdown() }}</span>
           </div>
 
           @if (canShare()) {
             <button type="button" class="share-btn" (click)="shareResult()">
               @if (copiedToast()) {
-                ✓ Copied!
+                {{ t().stats.copied }}
               } @else {
-                Share 📤
+                {{ t().stats.share }}
               }
             </button>
           }

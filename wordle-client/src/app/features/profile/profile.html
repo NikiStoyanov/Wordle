@@ -1,38 +1,39 @@
 <div class="profile-container">
   <div class="profile-layout">
-    
     <!-- Header / Stats Overview Card -->
     <div class="profile-card stats-overview">
       <div class="user-main-info">
         <div class="avatar-large">👤</div>
         <div class="user-details">
-          <h2>{{ profile()?.username || 'Player' }}</h2>
+          <h2>{{ profile()?.username || t().profile.defaultPlayer }}</h2>
         </div>
       </div>
 
       <div class="stats-grid">
         <div class="stat-box">
           <span class="stat-number">{{ profile()?.totalGamesPlayed ?? 0 }}</span>
-          <span class="stat-label">Played</span>
+          <span class="stat-label">{{ t().profile.played }}</span>
         </div>
         <div class="stat-box">
           <span class="stat-number">{{ profile()?.totalGamesWon ?? 0 }}</span>
-          <span class="stat-label">Won</span>
+          <span class="stat-label">{{ t().profile.won }}</span>
         </div>
         <div class="stat-box">
           <span class="stat-number highlight">{{ profile()?.currentStreak ?? 0 }}</span>
-          <span class="stat-label">Best Active Streak</span>
+          <span class="stat-label">{{ t().profile.bestActiveStreak }}</span>
         </div>
         <div class="stat-box">
           <span class="stat-number highlight">{{ profile()?.maxStreak ?? 0 }}</span>
-          <span class="stat-label">Max Streak</span>
+          <span class="stat-label">{{ t().profile.maxStreak }}</span>
         </div>
       </div>
 
       @if (profile()?.statsByLength && profile()!.statsByLength!.length > 0) {
         <div class="length-stats-section">
           <div class="length-stats-header">
-            <span class="length-stats-title">Streaks &amp; Stats by Length</span>
+            <span class="length-stats-title">
+              {{ t().profile.statsByLengthTitle }} ({{ i18n.language().toUpperCase() }})
+            </span>
             <div class="length-tabs">
               @for (len of availableLengths; track len) {
                 <button
@@ -41,7 +42,7 @@
                   [class.active]="selectedStatsLength() === len"
                   (click)="selectStatsLength(len)"
                 >
-                  {{ len }}L
+                  {{ len }}{{ t().app.letterShort }}
                 </button>
               }
             </div>
@@ -51,19 +52,27 @@
             <div class="stats-grid compact">
               <div class="stat-box">
                 <span class="stat-number">{{ lenStats.totalGamesPlayed }}</span>
-                <span class="stat-label">{{ lenStats.wordLength }}L Played</span>
+                <span class="stat-label">
+                  {{ i18n.format(t().profile.lengthPlayed, { length: lenStats.wordLength ?? selectedStatsLength() }) }}
+                </span>
               </div>
               <div class="stat-box">
                 <span class="stat-number">{{ lenStats.winPercentage }}%</span>
-                <span class="stat-label">{{ lenStats.wordLength }}L Win %</span>
+                <span class="stat-label">
+                  {{ i18n.format(t().profile.lengthWinPct, { length: lenStats.wordLength ?? selectedStatsLength() }) }}
+                </span>
               </div>
               <div class="stat-box">
                 <span class="stat-number highlight">{{ lenStats.currentStreak }}</span>
-                <span class="stat-label">{{ lenStats.wordLength }}L Streak</span>
+                <span class="stat-label">
+                  {{ i18n.format(t().profile.lengthStreak, { length: lenStats.wordLength ?? selectedStatsLength() }) }}
+                </span>
               </div>
               <div class="stat-box">
                 <span class="stat-number highlight">{{ lenStats.maxStreak }}</span>
-                <span class="stat-label">{{ lenStats.wordLength }}L Best</span>
+                <span class="stat-label">
+                  {{ i18n.format(t().profile.lengthBest, { length: lenStats.wordLength ?? selectedStatsLength() }) }}
+                </span>
               </div>
             </div>
           }
@@ -73,12 +82,11 @@
 
     <!-- Account Settings Grid -->
     <div class="settings-grid">
-
       <!-- Change Username Card -->
       <div class="profile-card full-width">
         <div class="section-header">
           <span class="section-icon">🏷️</span>
-          <h3>Change Username</h3>
+          <h3>{{ t().profile.changeUsernameTitle }}</h3>
         </div>
 
         @if (usernameSuccess()) {
@@ -90,25 +98,25 @@
 
         <form [formGroup]="usernameForm" (ngSubmit)="onUpdateUsername()" novalidate>
           <div class="form-group">
-            <label for="prof-username">Username</label>
+            <label for="prof-username">{{ t().auth.usernameLabel }}</label>
             <input
               id="prof-username"
               type="text"
               formControlName="username"
-              placeholder="New username"
+              [placeholder]="t().profile.newUsernamePlaceholder"
               autocomplete="username"
               [class.invalid]="usernameForm.controls.username.invalid && usernameForm.controls.username.touched"
             />
             @if (usernameForm.controls.username.invalid && usernameForm.controls.username.touched) {
-              <span class="field-error">Username must be 3–30 characters (letters, numbers, dots, hyphens, underscores).</span>
+              <span class="field-error">{{ t().auth.usernamePatternError }}</span>
             }
           </div>
 
           <button type="submit" class="save-btn" [disabled]="isUpdatingUsername() || usernameForm.invalid">
             @if (isUpdatingUsername()) {
-              <span class="spinner"></span> Saving...
+              <span class="spinner"></span> {{ t().profile.saving }}
             } @else {
-              Update Username
+              {{ t().profile.updateUsernameBtn }}
             }
           </button>
         </form>
@@ -118,7 +126,7 @@
       <div class="profile-card full-width">
         <div class="section-header">
           <span class="section-icon">🔒</span>
-          <h3>Change Password</h3>
+          <h3>{{ t().profile.changePasswordTitle }}</h3>
         </div>
 
         @if (passwordSuccess()) {
@@ -131,42 +139,42 @@
         <form [formGroup]="passwordForm" (ngSubmit)="onChangePassword()" novalidate>
           <div class="form-row">
             <div class="form-group">
-              <label for="curr-pass">Current Password</label>
+              <label for="curr-pass">{{ t().profile.currentPasswordLabel }}</label>
               <input
                 id="curr-pass"
                 type="password"
                 formControlName="currentPassword"
-                placeholder="Current password"
+                [placeholder]="t().profile.currentPasswordPlaceholder"
                 autocomplete="current-password"
                 [class.invalid]="passwordForm.controls.currentPassword.invalid && passwordForm.controls.currentPassword.touched"
               />
               @if (passwordForm.controls.currentPassword.invalid && passwordForm.controls.currentPassword.touched) {
-                <span class="field-error">Current password is required.</span>
+                <span class="field-error">{{ t().profile.currentPasswordRequired }}</span>
               }
             </div>
 
             <div class="form-group">
-              <label for="new-pass">New Password</label>
+              <label for="new-pass">{{ t().profile.newPasswordLabel }}</label>
               <input
                 id="new-pass"
                 type="password"
                 formControlName="newPassword"
-                placeholder="New password (min 6 chars)"
+                [placeholder]="t().profile.newPasswordPlaceholder"
                 autocomplete="new-password"
                 [class.invalid]="passwordForm.controls.newPassword.invalid && passwordForm.controls.newPassword.touched"
               />
               @if (passwordForm.controls.newPassword.invalid && passwordForm.controls.newPassword.touched) {
-                <span class="field-error">Password must be at least 6 characters.</span>
+                <span class="field-error">{{ t().auth.passwordMinError }}</span>
               }
             </div>
 
             <div class="form-group">
-              <label for="confirm-new-pass">Confirm New Password</label>
+              <label for="confirm-new-pass">{{ t().profile.confirmNewPasswordLabel }}</label>
               <input
                 id="confirm-new-pass"
                 type="password"
                 formControlName="confirmPassword"
-                placeholder="Repeat new password"
+                [placeholder]="t().profile.confirmNewPasswordPlaceholder"
                 autocomplete="new-password"
                 [class.invalid]="
                   (passwordForm.controls.confirmPassword.invalid || passwordForm.errors?.['passwordsMismatch']) &&
@@ -174,16 +182,16 @@
                 "
               />
               @if (passwordForm.errors?.['passwordsMismatch'] && passwordForm.controls.confirmPassword.touched) {
-                <span class="field-error">Passwords do not match.</span>
+                <span class="field-error">{{ t().auth.passwordsMismatch }}</span>
               }
             </div>
           </div>
 
           <button type="submit" class="save-btn" [disabled]="isChangingPassword() || passwordForm.invalid">
             @if (isChangingPassword()) {
-              <span class="spinner"></span> Updating...
+              <span class="spinner"></span> {{ t().profile.updating }}
             } @else {
-              Update Password
+              {{ t().profile.updatePasswordBtn }}
             }
           </button>
         </form>
@@ -193,11 +201,9 @@
       <div class="profile-card full-width danger-card">
         <div class="section-header">
           <span class="section-icon">⚠️</span>
-          <h3>Danger Zone</h3>
+          <h3>{{ t().profile.dangerZoneTitle }}</h3>
         </div>
-        <p class="danger-desc">
-          Permanently deactivate your account and anonymize your profile details. This action cannot be undone.
-        </p>
+        <p class="danger-desc">{{ t().profile.dangerZoneDesc }}</p>
 
         @if (deleteAccountError()) {
           <div class="alert alert-danger">{{ deleteAccountError() }}</div>
@@ -205,32 +211,30 @@
 
         <form [formGroup]="deleteAccountForm" (ngSubmit)="onDeleteAccount()" class="danger-form" novalidate>
           <div class="form-group">
-            <label for="del-password">Confirm Password</label>
+            <label for="del-password">{{ t().profile.confirmPasswordLabel }}</label>
             <input
               id="del-password"
               type="password"
               formControlName="password"
-              placeholder="Enter password to delete account"
+              [placeholder]="t().profile.deletePasswordPlaceholder"
               autocomplete="current-password"
             />
           </div>
           <button type="submit" class="delete-btn" [disabled]="isDeletingAccount() || deleteAccountForm.invalid">
             @if (isDeletingAccount()) {
-              Deleting...
+              {{ t().profile.deleting }}
             } @else {
-              Delete My Account
+              {{ t().profile.deleteAccountBtn }}
             }
           </button>
         </form>
       </div>
-
     </div>
 
     <!-- Actions / Navigation Footer -->
     <div class="profile-footer">
-      <a routerLink="/" class="back-link">← Back to Wordle</a>
-      <button class="logout-action-btn" (click)="onLogout()">Log Out</button>
+      <a routerLink="/" class="back-link">{{ t().profile.backToWordle }}</a>
+      <button class="logout-action-btn" (click)="onLogout()">{{ t().profile.logOut }}</button>
     </div>
-
   </div>
 </div>

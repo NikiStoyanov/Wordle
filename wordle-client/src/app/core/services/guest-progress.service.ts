@@ -30,9 +30,9 @@ const PRACTICE_PREFIX = 'wordle_practice_session_';
   providedIn: 'root',
 })
 export class GuestProgressService {
-  getDailyProgress(dateIso: string, length: number): GuestDailyProgress | null {
+  getDailyProgress(dateIso: string, length: number, language: string = 'en'): GuestDailyProgress | null {
     const dateKey = this.toDateKey(dateIso);
-    const raw = this.readStorage(`${DAILY_PREFIX}${dateKey}_${length}`);
+    const raw = this.readStorage(this.dailyKey(dateKey, length, language));
     if (!raw) return null;
     try {
       return JSON.parse(raw) as GuestDailyProgress;
@@ -41,15 +41,20 @@ export class GuestProgressService {
     }
   }
 
-  saveDailyProgress(dateIso: string, length: number, progress: GuestDailyProgress): void {
+  saveDailyProgress(
+    dateIso: string,
+    length: number,
+    progress: GuestDailyProgress,
+    language: string = 'en'
+  ): void {
     const dateKey = this.toDateKey(dateIso);
-    this.writeStorage(`${DAILY_PREFIX}${dateKey}_${length}`, JSON.stringify(progress));
+    this.writeStorage(this.dailyKey(dateKey, length, language), JSON.stringify(progress));
   }
 
-  clearDailyProgress(dateIso: string, length: number): void {
+  clearDailyProgress(dateIso: string, length: number, language: string = 'en'): void {
     const dateKey = this.toDateKey(dateIso);
     try {
-      localStorage.removeItem(`${DAILY_PREFIX}${dateKey}_${length}`);
+      localStorage.removeItem(this.dailyKey(dateKey, length, language));
     } catch {
       // ignore
     }
@@ -59,13 +64,14 @@ export class GuestProgressService {
     dateIso: string,
     length: number,
     isWon: boolean,
-    attemptsUsed: number
+    attemptsUsed: number,
+    language: string = 'en'
   ): UserStatsDto {
     const dateKey = this.toDateKey(dateIso);
-    const stored = this.loadStoredStats(length);
+    const stored = this.loadStoredStats(length, language);
 
     if (stored.lastCompletedDate === dateKey) {
-      return this.toStatsDto(stored, dateKey);
+      return this.toStatsDto(stored, dateKey, language);
     }
 
     const yesterdayKey = this.getYesterdayKey(dateKey);
@@ -84,26 +90,26 @@ export class GuestProgressService {
       stored.currentStreak = 0;
     }
 
-    this.writeStorage(`${STATS_PREFIX}${length}`, JSON.stringify(stored));
-    return this.toStatsDto(stored, dateKey);
+    this.writeStorage(this.statsKey(length, language), JSON.stringify(stored));
+    return this.toStatsDto(stored, dateKey, language);
   }
 
-  getGuestStats(length: number, todayIso?: string): UserStatsDto {
+  getGuestStats(length: number, todayIso?: string, language: string = 'en'): UserStatsDto {
     const todayKey = todayIso ? this.toDateKey(todayIso) : this.toDateKey(new Date().toISOString());
-    const stored = this.loadStoredStats(length);
-    return this.toStatsDto(stored, todayKey);
+    const stored = this.loadStoredStats(length, language);
+    return this.toStatsDto(stored, todayKey, language);
   }
 
-  getAllGuestStats(todayIso?: string): UserStatsDto[] {
-    return AVAILABLE_WORD_LENGTHS.map((len) => this.getGuestStats(len, todayIso));
+  getAllGuestStats(todayIso?: string, language: string = 'en'): UserStatsDto[] {
+    return AVAILABLE_WORD_LENGTHS.map((len) => this.getGuestStats(len, todayIso, language));
   }
 
-  getPracticeSessionId(length: number): string | null {
-    return this.readSessionStorage(`${PRACTICE_PREFIX}${length}`);
+  getPracticeSessionId(length: number, language: string = 'en'): string | null {
+    return this.readSessionStorage(this.practiceKey(length, language));
   }
 
-  setPracticeSessionId(length: number, sessionId: string | null): void {
-    const key = `${PRACTICE_PREFIX}${length}`;
+  setPracticeSessionId(length: number, sessionId: string | null, language: string = 'en'): void {
+    const key = this.practiceKey(length, language);
     if (!sessionId) {
       try {
         sessionStorage.removeItem(key);
@@ -119,8 +125,25 @@ export class GuestProgressService {
     }
   }
 
-  private loadStoredStats(length: number): StoredGuestStats {
-    const raw = this.readStorage(`${STATS_PREFIX}${length}`);
+  private langSuffix(language: string): string {
+    const clean = (language || 'en').trim().toLowerCase();
+    return clean === 'en' ? '' : `_${clean}`;
+  }
+
+  private dailyKey(dateKey: string, length: number, language: string): string {
+    return `${DAILY_PREFIX}${dateKey}_${length}${this.langSuffix(language)}`;
+  }
+
+  private statsKey(length: number, language: string): string {
+    return `${STATS_PREFIX}${length}${this.langSuffix(language)}`;
+  }
+
+  private practiceKey(length: number, language: string): string {
+    return `${PRACTICE_PREFIX}${length}${this.langSuffix(language)}`;
+  }
+
+  private loadStoredStats(length: number, language: string): StoredGuestStats {
+    const raw = this.readStorage(this.statsKey(length, language));
     if (raw) {
       try {
         return JSON.parse(raw) as StoredGuestStats;
@@ -141,7 +164,7 @@ export class GuestProgressService {
     };
   }
 
-  private toStatsDto(stored: StoredGuestStats, todayKey: string): UserStatsDto {
+  private toStatsDto(stored: StoredGuestStats, todayKey: string, language: string): UserStatsDto {
     const yesterdayKey = this.getYesterdayKey(todayKey);
     const effectiveStreak =
       stored.lastWonDate === todayKey || stored.lastWonDate === yesterdayKey
@@ -155,7 +178,7 @@ export class GuestProgressService {
 
     return {
       wordLength: stored.wordLength,
-      language: 'en',
+      language: (language || 'en').trim().toLowerCase(),
       currentStreak: effectiveStreak,
       maxStreak: stored.maxStreak,
       totalGamesPlayed: stored.totalGamesPlayed,

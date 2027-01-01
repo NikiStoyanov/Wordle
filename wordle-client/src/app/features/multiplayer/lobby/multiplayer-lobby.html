@@ -1,8 +1,8 @@
 <div class="mp-container">
   <div class="mp-layout">
     <div class="mp-hero">
-      <h2>⚔️ Multiplayer Duel</h2>
-      <p>Challenge a friend head-to-head on the same secret word in real time.</p>
+      <h2>{{ t().multiplayer.heroTitle }}</h2>
+      <p>{{ t().multiplayer.heroDesc }}</p>
     </div>
 
     @if (errorMessage()) {
@@ -11,8 +11,8 @@
 
     <div class="cards-grid">
       <div class="mp-card">
-        <h3>Create a Room</h3>
-        <p class="card-desc">Choose word length and share your 6-character code.</p>
+        <h3>{{ t().multiplayer.createRoomTitle }} ({{ i18n.language().toUpperCase() }})</h3>
+        <p class="card-desc">{{ t().multiplayer.createRoomDesc }}</p>
 
         <div class="length-pills">
           @for (len of availableLengths; track len) {
@@ -22,29 +22,34 @@
               [class.active]="selectedLength() === len"
               (click)="selectLength(len)"
             >
-              {{ len }}L
+              {{ len }}{{ t().app.letterShort }}
             </button>
           }
         </div>
 
+        <label class="hard-mode-check">
+          <input type="checkbox" [checked]="hardMode()" (change)="toggleHardMode()" />
+          <span>{{ t().multiplayer.hardModeToggle }}</span>
+        </label>
+
         <button type="button" class="primary-btn" [disabled]="isCreating()" (click)="onCreateRoom()">
           @if (isCreating()) {
-            Creating Room...
+            {{ t().multiplayer.creatingRoom }}
           } @else {
-            Create {{ selectedLength() }}-Letter Match
+            {{ i18n.format(t().multiplayer.createMatchBtn, { length: selectedLength() }) }}
           }
         </button>
       </div>
 
       <div class="mp-card">
-        <h3>Join by Code</h3>
-        <p class="card-desc">Enter the room code shared by your opponent.</p>
+        <h3>{{ t().multiplayer.joinByCodeTitle }}</h3>
+        <p class="card-desc">{{ t().multiplayer.joinByCodeDesc }}</p>
 
         <form [formGroup]="joinForm" (ngSubmit)="onJoinRoom()" novalidate>
           <input
             type="text"
             formControlName="roomCode"
-            placeholder="e.g. K7P9QM"
+            [placeholder]="t().multiplayer.codePlaceholder"
             maxlength="12"
             class="code-input"
           />
@@ -54,17 +59,118 @@
             [disabled]="isJoining() || joinForm.invalid"
           >
             @if (isJoining()) {
-              Joining...
+              {{ t().multiplayer.joining }}
             } @else {
-              Join Match
+              {{ t().multiplayer.joinMatchBtn }}
             }
           </button>
         </form>
       </div>
     </div>
 
+    <div class="mp-card board-card">
+      <div class="board-tabs" role="tablist">
+        <button
+          type="button"
+          class="board-tab"
+          [class.active]="activeBoardTab() === 'history'"
+          (click)="selectBoardTab('history')"
+        >
+          {{ t().multiplayer.tabHistory }}
+        </button>
+        <button
+          type="button"
+          class="board-tab"
+          [class.active]="activeBoardTab() === 'leaderboard'"
+          (click)="selectBoardTab('leaderboard')"
+        >
+          🏆 {{ t().multiplayer.tabLeaderboard }}
+        </button>
+      </div>
+
+      @if (activeBoardTab() === 'history') {
+        @if (historyLoading()) {
+          <p class="muted-text">{{ t().multiplayer.loadingHistory }}</p>
+        } @else if (history().length === 0) {
+          <p class="muted-text">{{ t().multiplayer.noHistory }}</p>
+        } @else {
+          <div class="table-wrap">
+            <table class="mp-table">
+              <thead>
+                <tr>
+                  <th>{{ t().multiplayer.colOpponent }}</th>
+                  <th>{{ t().multiplayer.colResult }}</th>
+                  <th>{{ t().multiplayer.colWord }}</th>
+                  <th>{{ t().multiplayer.colMode }}</th>
+                  <th>{{ t().multiplayer.colAttempts }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of history(); track item.roomCode) {
+                  <tr>
+                    <td><strong>{{ item.opponentUsername }}</strong></td>
+                    <td>
+                      <span
+                        class="res-badge"
+                        [class.res-won]="item.result === 'Won'"
+                        [class.res-lost]="item.result === 'Lost'"
+                        [class.res-draw]="item.result === 'Draw'"
+                      >
+                        {{ formatResult(item.result) }}
+                      </span>
+                    </td>
+                    <td><code>{{ item.targetWord || '—' }}</code></td>
+                    <td>
+                      {{ item.wordLength }}{{ t().app.letterShort }} · {{ item.language.toUpperCase() }}
+                      @if (item.hardMode) {
+                        <span class="hard-mini">{{ t().app.hardModeBadge }}</span>
+                      }
+                    </td>
+                    <td>{{ item.myAttempts }}/6</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      } @else {
+        @if (leaderboardLoading()) {
+          <p class="muted-text">{{ t().multiplayer.loadingLeaderboard }}</p>
+        } @else if (leaderboard().length === 0) {
+          <p class="muted-text">{{ t().multiplayer.noLeaderboard }}</p>
+        } @else {
+          <div class="table-wrap">
+            <table class="mp-table">
+              <thead>
+                <tr>
+                  <th>{{ t().multiplayer.colRank }}</th>
+                  <th>{{ t().multiplayer.colPlayer }}</th>
+                  <th>{{ t().multiplayer.colWins }}</th>
+                  <th>{{ t().multiplayer.colDraws }}</th>
+                  <th>{{ t().multiplayer.colLosses }}</th>
+                  <th>{{ t().multiplayer.colWinRate }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (entry of leaderboard(); track entry.userId) {
+                  <tr>
+                    <td><strong>#{{ entry.rank }}</strong></td>
+                    <td><strong>{{ entry.username }}</strong></td>
+                    <td class="win-col">{{ entry.wins }}</td>
+                    <td>{{ entry.draws }}</td>
+                    <td>{{ entry.losses }}</td>
+                    <td>{{ entry.winRate }}%</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+    </div>
+
     <div class="footer-nav">
-      <a routerLink="/" class="back-link">← Back to Singleplayer</a>
+      <a routerLink="/" class="back-link">{{ t().multiplayer.backToSingleplayer }}</a>
     </div>
   </div>
 </div>

@@ -1,10 +1,25 @@
 <div class="admin-container">
   <div class="admin-header">
     <div>
-      <h2>Admin Panel</h2>
-      <p class="subtitle">Manage users, dictionary words, daily challenges, and multiplayer rooms.</p>
+      <h2>{{ t().admin.title }}</h2>
+      <p class="subtitle">{{ t().admin.subtitle }}</p>
     </div>
-    <button type="button" class="btn btn-secondary" (click)="refreshActiveTab()">Refresh</button>
+    <div class="toolbar">
+      <label class="checkbox-label">
+        {{ t().admin.languageLabel }}
+        <select
+          class="input-control select-sm"
+          [(ngModel)]="selectedLanguage"
+          (change)="onLanguageFilterChange()"
+        >
+          <option value="en">EN</option>
+          <option value="bg">BG</option>
+        </select>
+      </label>
+      <button type="button" class="btn btn-secondary" (click)="refreshActiveTab()">
+        {{ t().admin.refresh }}
+      </button>
+    </div>
   </div>
 
   @if (errorMessage()) {
@@ -14,14 +29,14 @@
     <div class="notice notice-success" role="status">{{ successMessage() }}</div>
   }
 
-  <nav class="tab-bar" aria-label="Admin sections">
+  <nav class="tab-bar" [attr.aria-label]="t().admin.title">
     <button
       type="button"
       class="tab-btn"
       [class.active]="activeTab() === 'overview'"
       (click)="selectTab('overview')"
     >
-      Overview
+      {{ t().admin.tabOverview }}
     </button>
     <button
       type="button"
@@ -29,7 +44,7 @@
       [class.active]="activeTab() === 'users'"
       (click)="selectTab('users')"
     >
-      Users
+      {{ t().admin.tabUsers }}
     </button>
     <button
       type="button"
@@ -37,7 +52,7 @@
       [class.active]="activeTab() === 'dictionary'"
       (click)="selectTab('dictionary')"
     >
-      Dictionary
+      {{ t().admin.tabDictionary }}
     </button>
     <button
       type="button"
@@ -45,7 +60,7 @@
       [class.active]="activeTab() === 'challenges'"
       (click)="selectTab('challenges')"
     >
-      Daily Challenges
+      {{ t().admin.tabChallenges }}
     </button>
     <button
       type="button"
@@ -53,56 +68,68 @@
       [class.active]="activeTab() === 'matches'"
       (click)="selectTab('matches')"
     >
-      Matches
+      {{ t().admin.tabMatches }}
     </button>
   </nav>
 
   @if (activeTab() === 'overview') {
     <section class="panel-section">
       @if (dashboardLoading()) {
-        <p class="loading-text">Loading metrics...</p>
+        <p class="loading-text">{{ t().admin.loadingMetrics }}</p>
       } @else if (dashboard(); as d) {
         <div class="kpi-grid">
           <div class="kpi-card">
-            <span class="kpi-label">Active Users</span>
+            <span class="kpi-label">{{ t().admin.activeUsers }}</span>
             <span class="kpi-value">{{ d.activeUsers }}</span>
-            <span class="kpi-sub">{{ d.totalUsers }} total ({{ d.deletedUsers }} deleted)</span>
+            <span class="kpi-sub">
+              {{ i18n.format(t().admin.totalUsersSub, { total: d.totalUsers, deleted: d.deletedUsers }) }}
+            </span>
           </div>
           <div class="kpi-card">
-            <span class="kpi-label">Admins</span>
+            <span class="kpi-label">{{ t().admin.adminsLabel }}</span>
             <span class="kpi-value">{{ d.adminUsers }}</span>
-            <span class="kpi-sub">Active administrator account(s)</span>
+            <span class="kpi-sub">{{ t().admin.adminsSub }}</span>
           </div>
           <div class="kpi-card">
-            <span class="kpi-label">Dictionary Words</span>
+            <span class="kpi-label">{{ t().admin.dictionaryWords }}</span>
             <span class="kpi-value">{{ d.activeWords }}</span>
-            <span class="kpi-sub">{{ d.answerCandidateWords }} answer candidates / {{ d.totalWords }} total</span>
+            <span class="kpi-sub">
+              {{ i18n.format(t().admin.dictionaryWordsSub, { candidates: d.answerCandidateWords, total: d.totalWords }) }}
+            </span>
           </div>
           <div class="kpi-card">
-            <span class="kpi-label">Games &amp; Matches</span>
+            <span class="kpi-label">{{ t().admin.gamesAndMatches }}</span>
             <span class="kpi-value">{{ d.totalDailyAttempts + d.totalPracticeGames }}</span>
             <span class="kpi-sub">
-              {{ d.totalDailyAttempts }} daily · {{ d.totalPracticeGames }} practice · {{ d.activeMultiplayerMatches }} active rooms
+              {{
+                i18n.format(t().admin.gamesAndMatchesSub, {
+                  daily: d.totalDailyAttempts,
+                  practice: d.totalPracticeGames,
+                  active: d.activeMultiplayerMatches,
+                })
+              }}
             </span>
           </div>
         </div>
 
         <div class="card">
-          <h3>Dictionary Breakdown by Length (EN)</h3>
+          <h3>{{ i18n.format(t().admin.breakdownTitle, { lang: selectedLanguage.toUpperCase() }) }}</h3>
           <div class="table-wrap">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Length</th>
-                  <th>Total Words</th>
-                  <th>Active Words</th>
-                  <th>Answer Candidates</th>
+                  <th>{{ t().admin.colLength }}</th>
+                  <th>{{ t().admin.colTotalWords }}</th>
+                  <th>{{ t().admin.colActiveWords }}</th>
+                  <th>{{ t().admin.colAnswerCandidates }}</th>
                 </tr>
               </thead>
               <tbody>
                 @for (row of d.wordsByLength; track row.length) {
                   <tr>
-                    <td><strong>{{ row.length }} letters</strong></td>
+                    <td>
+                      <strong>{{ i18n.format(t().admin.lettersCount, { length: row.length }) }}</strong>
+                    </td>
                     <td>{{ row.totalWords }}</td>
                     <td>{{ row.activeWords }}</td>
                     <td>{{ row.answerCandidates }}</td>
@@ -122,30 +149,32 @@
         <input
           type="text"
           class="input-control"
-          placeholder="Search username..."
+          [placeholder]="t().admin.searchUsernamePlaceholder"
           [(ngModel)]="userSearch"
           (keyup.enter)="searchUsers()"
         />
         <label class="checkbox-label">
           <input type="checkbox" [(ngModel)]="includeDeletedUsers" (change)="searchUsers()" />
-          Include deleted
+          {{ t().admin.includeDeleted }}
         </label>
-        <button type="button" class="btn btn-primary" (click)="searchUsers()">Search</button>
+        <button type="button" class="btn btn-primary" (click)="searchUsers()">
+          {{ t().admin.search }}
+        </button>
       </div>
 
       @if (usersLoading()) {
-        <p class="loading-text">Loading users...</p>
+        <p class="loading-text">{{ t().admin.loadingUsers }}</p>
       } @else if (usersResult(); as res) {
         <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Username</th>
-                <th>Role</th>
-                <th>Played / Won / Streak</th>
-                <th>Status</th>
-                <th>Actions</th>
+                <th>{{ t().admin.colId }}</th>
+                <th>{{ t().admin.colUsername }}</th>
+                <th>{{ t().admin.colRole }}</th>
+                <th>{{ t().admin.colPlayedWonStreak }}</th>
+                <th>{{ t().admin.colStatus }}</th>
+                <th>{{ t().admin.colActions }}</th>
               </tr>
             </thead>
             <tbody>
@@ -159,7 +188,7 @@
                   <td>{{ u.totalGamesPlayed }} / {{ u.totalGamesWon }} / {{ u.maxStreak }}</td>
                   <td>
                     <span class="badge" [class.badge-danger]="u.isDeleted">
-                      {{ u.isDeleted ? 'Deleted' : 'Active' }}
+                      {{ u.isDeleted ? t().admin.statusDeleted : t().admin.statusActive }}
                     </span>
                   </td>
                   <td class="actions-cell">
@@ -170,26 +199,26 @@
                         [disabled]="u.id === currentUser()?.id"
                         (click)="toggleUserRole(u)"
                       >
-                        {{ u.role === 'Admin' ? 'Demote' : 'Make Admin' }}
+                        {{ u.role === 'Admin' ? t().admin.demote : t().admin.makeAdmin }}
                       </button>
                       <button
                         type="button"
                         class="btn btn-sm btn-danger"
                         [disabled]="u.id === currentUser()?.id"
-                        (click)="softDeleteUser(u)"
+                        (click)="requestSoftDeleteUser(u)"
                       >
-                        Delete
+                        {{ t().admin.delete }}
                       </button>
                     } @else {
                       <button type="button" class="btn btn-sm btn-primary" (click)="restoreUser(u)">
-                        Restore
+                        {{ t().admin.restore }}
                       </button>
                     }
                   </td>
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="6" class="empty-cell">No users found.</td>
+                  <td colspan="6" class="empty-cell">{{ t().admin.noUsersFound }}</td>
                 </tr>
               }
             </tbody>
@@ -197,7 +226,15 @@
         </div>
 
         <div class="pagination">
-          <span>Page {{ res.page }} of {{ res.totalPages || 1 }} ({{ res.totalCount }} users)</span>
+          <span>
+            {{
+              i18n.format(t().admin.pageOfUsers, {
+                page: res.page,
+                totalPages: res.totalPages || 1,
+                totalCount: res.totalCount,
+              })
+            }}
+          </span>
           <div class="page-actions">
             <button
               type="button"
@@ -205,7 +242,7 @@
               [disabled]="res.page <= 1"
               (click)="changeUsersPage(res.page - 1)"
             >
-              Prev
+              {{ t().admin.prev }}
             </button>
             <button
               type="button"
@@ -213,7 +250,7 @@
               [disabled]="res.page >= res.totalPages"
               (click)="changeUsersPage(res.page + 1)"
             >
-              Next
+              {{ t().admin.next }}
             </button>
           </div>
         </div>
@@ -224,23 +261,25 @@
   @if (activeTab() === 'dictionary') {
     <section class="panel-section">
       <div class="card add-form-card">
-        <h3>Add New Word</h3>
+        <h3>{{ t().admin.addNewWord }} ({{ selectedLanguage.toUpperCase() }})</h3>
         <div class="toolbar">
           <input
             type="text"
             class="input-control uppercase-input"
-            placeholder="Word (3-8 letters)"
+            [placeholder]="t().admin.wordPlaceholder"
             maxlength="8"
             [(ngModel)]="newWordText"
             (keyup.enter)="addWord()"
           />
           <label class="checkbox-label">
-            <input type="checkbox" [(ngModel)]="newWordActive" /> Active
+            <input type="checkbox" [(ngModel)]="newWordActive" /> {{ t().admin.activeCheckbox }}
           </label>
           <label class="checkbox-label">
-            <input type="checkbox" [(ngModel)]="newWordCandidate" /> Answer candidate
+            <input type="checkbox" [(ngModel)]="newWordCandidate" /> {{ t().admin.candidateCheckbox }}
           </label>
-          <button type="button" class="btn btn-primary" (click)="addWord()">Add Word</button>
+          <button type="button" class="btn btn-primary" (click)="addWord()">
+            {{ t().admin.addWordBtn }}
+          </button>
         </div>
       </div>
 
@@ -249,40 +288,42 @@
           <input
             type="text"
             class="input-control"
-            placeholder="Filter word prefix..."
+            [placeholder]="t().admin.filterWordPlaceholder"
             [(ngModel)]="wordSearch"
             (keyup.enter)="searchWords()"
           />
           <select class="input-control select-sm" [(ngModel)]="wordLengthFilter" (change)="searchWords()">
-            <option [ngValue]="null">All lengths</option>
+            <option [ngValue]="null">{{ t().admin.allLengths }}</option>
             @for (len of wordLengths; track len) {
-              <option [ngValue]="len">{{ len }} letters</option>
+              <option [ngValue]="len">{{ i18n.format(t().admin.lettersCount, { length: len }) }}</option>
             }
           </select>
           <select class="input-control select-sm" [(ngModel)]="wordActiveFilter" (change)="searchWords()">
-            <option value="all">All statuses</option>
-            <option value="active">Active only</option>
-            <option value="inactive">Inactive only</option>
+            <option value="all">{{ t().admin.allStatuses }}</option>
+            <option value="active">{{ t().admin.activeOnly }}</option>
+            <option value="inactive">{{ t().admin.inactiveOnly }}</option>
           </select>
           <select class="input-control select-sm" [(ngModel)]="wordCandidateFilter" (change)="searchWords()">
-            <option value="all">All word types</option>
-            <option value="candidates">Answer candidates</option>
+            <option value="all">{{ t().admin.allWordTypes }}</option>
+            <option value="candidates">{{ t().admin.answerCandidatesOnly }}</option>
           </select>
-          <button type="button" class="btn btn-primary" (click)="searchWords()">Filter</button>
+          <button type="button" class="btn btn-primary" (click)="searchWords()">
+            {{ t().admin.filter }}
+          </button>
         </div>
 
         @if (wordsLoading()) {
-          <p class="loading-text">Loading words...</p>
+          <p class="loading-text">{{ t().admin.loadingWords }}</p>
         } @else if (wordsResult(); as res) {
           <div class="table-wrap">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Word</th>
-                  <th>Length</th>
-                  <th>Active</th>
-                  <th>Answer Candidate</th>
-                  <th>Actions</th>
+                  <th>{{ t().admin.colWord }}</th>
+                  <th>{{ t().admin.colLength }}</th>
+                  <th>{{ t().admin.colActive }}</th>
+                  <th>{{ t().admin.colAnswerCandidate }}</th>
+                  <th>{{ t().admin.colActions }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -298,7 +339,7 @@
                         [class.btn-secondary]="!w.isActive"
                         (click)="toggleWordActive(w)"
                       >
-                        {{ w.isActive ? 'Active' : 'Inactive' }}
+                        {{ w.isActive ? t().admin.statusActive : t().admin.statusInactive }}
                       </button>
                     </td>
                     <td>
@@ -309,18 +350,18 @@
                         [class.btn-secondary]="!w.isAnswerCandidate"
                         (click)="toggleWordCandidate(w)"
                       >
-                        {{ w.isAnswerCandidate ? 'Candidate' : 'Guess Only' }}
+                        {{ w.isAnswerCandidate ? t().admin.candidate : t().admin.guessOnly }}
                       </button>
                     </td>
                     <td>
-                      <button type="button" class="btn btn-sm btn-danger" (click)="deleteWord(w)">
-                        Delete
+                      <button type="button" class="btn btn-sm btn-danger" (click)="requestDeleteWord(w)">
+                        {{ t().admin.delete }}
                       </button>
                     </td>
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="5" class="empty-cell">No matching words found.</td>
+                    <td colspan="5" class="empty-cell">{{ t().admin.noWordsFound }}</td>
                   </tr>
                 }
               </tbody>
@@ -328,7 +369,15 @@
           </div>
 
           <div class="pagination">
-            <span>Page {{ res.page }} of {{ res.totalPages || 1 }} ({{ res.totalCount }} words)</span>
+            <span>
+              {{
+                i18n.format(t().admin.pageOfWords, {
+                  page: res.page,
+                  totalPages: res.totalPages || 1,
+                  totalCount: res.totalCount,
+                })
+              }}
+            </span>
             <div class="page-actions">
               <button
                 type="button"
@@ -336,7 +385,7 @@
                 [disabled]="res.page <= 1"
                 (click)="changeWordsPage(res.page - 1)"
               >
-                Prev
+                {{ t().admin.prev }}
               </button>
               <button
                 type="button"
@@ -344,7 +393,7 @@
                 [disabled]="res.page >= res.totalPages"
                 (click)="changeWordsPage(res.page + 1)"
               >
-                Next
+                {{ t().admin.next }}
               </button>
             </div>
           </div>
@@ -356,68 +405,72 @@
   @if (activeTab() === 'challenges') {
     <section class="panel-section">
       <div class="card add-form-card">
-        <h3>Daily Challenge Date &amp; Override</h3>
+        <h3>{{ t().admin.challengeDateTitle }} ({{ selectedLanguage.toUpperCase() }})</h3>
         <div class="toolbar">
           <input type="date" class="input-control select-sm" [(ngModel)]="challengeDate" (change)="loadDailyChallenges()" />
-          <button type="button" class="btn btn-secondary" (click)="loadDailyChallenges()">Load</button>
+          <button type="button" class="btn btn-secondary" (click)="loadDailyChallenges()">
+            {{ t().admin.load }}
+          </button>
           <button type="button" class="btn btn-secondary" (click)="generateChallenges()">
-            Generate Missing for Date
+            {{ t().admin.generateMissing }}
           </button>
         </div>
         <div class="toolbar override-row">
           <select class="input-control select-sm" [(ngModel)]="overrideLength">
             @for (len of wordLengths; track len) {
-              <option [ngValue]="len">{{ len }} letters</option>
+              <option [ngValue]="len">{{ i18n.format(t().admin.lettersCount, { length: len }) }}</option>
             }
           </select>
           <input
             type="text"
             class="input-control uppercase-input"
-            placeholder="Override word..."
+            [placeholder]="t().admin.overrideWordPlaceholder"
             maxlength="8"
             [(ngModel)]="overrideWordText"
             (keyup.enter)="setDailyChallenge()"
           />
           <button type="button" class="btn btn-primary" (click)="setDailyChallenge()">
-            Set Challenge
+            {{ t().admin.setChallenge }}
           </button>
         </div>
       </div>
 
       <div class="card">
         @if (challengesLoading()) {
-          <p class="loading-text">Loading challenges...</p>
+          <p class="loading-text">{{ t().admin.loadingChallenges }}</p>
         } @else {
           <div class="table-wrap">
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Length</th>
-                  <th>Target Word</th>
-                  <th>Attempts</th>
-                  <th>Solved</th>
-                  <th>Solve Rate</th>
-                  <th>Actions</th>
+                  <th>{{ t().admin.colLength }}</th>
+                  <th>{{ t().admin.colTargetWord }}</th>
+                  <th>{{ t().admin.colAttempts }}</th>
+                  <th>{{ t().admin.colSolved }}</th>
+                  <th>{{ t().admin.colSolveRate }}</th>
+                  <th>{{ t().admin.colActions }}</th>
                 </tr>
               </thead>
               <tbody>
                 @for (ch of challenges(); track ch.id) {
                   <tr>
-                    <td><strong>{{ ch.length }} letters</strong></td>
+                    <td>
+                      <strong>{{ i18n.format(t().admin.lettersCount, { length: ch.length }) }}</strong>
+                    </td>
                     <td><code>{{ ch.wordText }}</code></td>
                     <td>{{ ch.attemptsCount }}</td>
                     <td>{{ ch.solvedCount }}</td>
                     <td>{{ formatSolveRate(ch.attemptsCount, ch.solvedCount) }}</td>
                     <td>
                       <button type="button" class="btn btn-sm btn-secondary" (click)="prefillChallenge(ch)">
-                        Edit
+                        {{ t().admin.edit }}
                       </button>
                     </td>
                   </tr>
                 } @empty {
                   <tr>
                     <td colspan="6" class="empty-cell">
-                      No daily challenges exist for {{ challengeDate }} yet. Use "Generate Missing for Date" above.
+                      {{ i18n.format(t().admin.noChallengesForDate, { date: challengeDate }) }}
                     </td>
                   </tr>
                 }
@@ -433,30 +486,32 @@
     <section class="panel-section card">
       <div class="toolbar">
         <select class="input-control select-sm" [(ngModel)]="matchStatusFilter" (change)="filterMatches()">
-          <option value="">All statuses</option>
-          <option value="Waiting">Waiting</option>
-          <option value="InProgress">In Progress</option>
-          <option value="Finished">Finished</option>
-          <option value="Cancelled">Cancelled</option>
+          <option value="">{{ t().admin.allStatuses }}</option>
+          <option value="Waiting">{{ t().admin.statusWaiting }}</option>
+          <option value="InProgress">{{ t().admin.statusInProgress }}</option>
+          <option value="Finished">{{ t().admin.statusFinished }}</option>
+          <option value="Cancelled">{{ t().admin.statusCancelled }}</option>
         </select>
-        <button type="button" class="btn btn-primary" (click)="filterMatches()">Filter</button>
+        <button type="button" class="btn btn-primary" (click)="filterMatches()">
+          {{ t().admin.filter }}
+        </button>
       </div>
 
       @if (matchesLoading()) {
-        <p class="loading-text">Loading matches...</p>
+        <p class="loading-text">{{ t().admin.loadingMatches }}</p>
       } @else if (matchesResult(); as res) {
         <div class="table-wrap">
           <table class="data-table">
             <thead>
               <tr>
-                <th>Room</th>
-                <th>Length</th>
-                <th>Status</th>
-                <th>Host</th>
-                <th>Guest</th>
-                <th>Word</th>
-                <th>Created (UTC)</th>
-                <th>Actions</th>
+                <th>{{ t().admin.colRoom }}</th>
+                <th>{{ t().admin.colLength }}</th>
+                <th>{{ t().admin.colStatus }}</th>
+                <th>{{ t().admin.colHost }}</th>
+                <th>{{ t().admin.colGuest }}</th>
+                <th>{{ t().admin.colWord }}</th>
+                <th>{{ t().admin.colCreatedUtc }}</th>
+                <th>{{ t().admin.colActions }}</th>
               </tr>
             </thead>
             <tbody>
@@ -470,7 +525,7 @@
                       [class.badge-admin]="m.status === 'InProgress' || m.status === 'Waiting'"
                       [class.badge-danger]="m.status === 'Cancelled'"
                     >
-                      {{ m.status }}
+                      {{ formatMatchStatus(m.status) }}
                     </span>
                   </td>
                   <td>{{ m.hostUsername }}</td>
@@ -479,8 +534,8 @@
                   <td>{{ m.createdAtUtc | date: 'short' }}</td>
                   <td>
                     @if (m.status === 'Waiting' || m.status === 'InProgress') {
-                      <button type="button" class="btn btn-sm btn-danger" (click)="cancelMatch(m)">
-                        Cancel Match
+                      <button type="button" class="btn btn-sm btn-danger" (click)="requestCancelMatch(m)">
+                        {{ t().admin.cancelMatch }}
                       </button>
                     } @else {
                       <span class="muted-dash">—</span>
@@ -489,7 +544,7 @@
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="8" class="empty-cell">No multiplayer matches found.</td>
+                  <td colspan="8" class="empty-cell">{{ t().admin.noMatchesFound }}</td>
                 </tr>
               }
             </tbody>
@@ -497,7 +552,15 @@
         </div>
 
         <div class="pagination">
-          <span>Page {{ res.page }} of {{ res.totalPages || 1 }} ({{ res.totalCount }} matches)</span>
+          <span>
+            {{
+              i18n.format(t().admin.pageOfMatches, {
+                page: res.page,
+                totalPages: res.totalPages || 1,
+                totalCount: res.totalCount,
+              })
+            }}
+          </span>
           <div class="page-actions">
             <button
               type="button"
@@ -505,7 +568,7 @@
               [disabled]="res.page <= 1"
               (click)="changeMatchesPage(res.page - 1)"
             >
-              Prev
+              {{ t().admin.prev }}
             </button>
             <button
               type="button"
@@ -513,11 +576,28 @@
               [disabled]="res.page >= res.totalPages"
               (click)="changeMatchesPage(res.page + 1)"
             >
-              Next
+              {{ t().admin.next }}
             </button>
           </div>
         </div>
       }
     </section>
+  }
+
+  @if (pendingConfirm(); as confirm) {
+    <div class="confirm-backdrop" (click)="dismissPendingAction()">
+      <div class="confirm-dialog" (click)="$event.stopPropagation()" role="alertdialog" aria-modal="true">
+        <h3>{{ t().admin.confirmTitle }}</h3>
+        <p>{{ confirm.message }}</p>
+        <div class="confirm-actions">
+          <button type="button" class="btn btn-secondary" (click)="dismissPendingAction()">
+            {{ t().admin.confirmCancel }}
+          </button>
+          <button type="button" class="btn btn-danger" (click)="confirmPendingAction()">
+            {{ t().admin.confirmProceed }}
+          </button>
+        </div>
+      </div>
+    </div>
   }
 </div>

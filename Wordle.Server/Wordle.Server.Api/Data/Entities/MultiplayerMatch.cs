@@ -12,6 +12,7 @@ public class MultiplayerMatch
     public Word Word { get; set; } = null!;
     public int WordLength { get; set; } = 5;
     public string Language { get; set; } = "en";
+    public bool HardMode { get; set; }
     public int? WinnerId { get; set; }
     public MatchStatus Status { get; set; } = MatchStatus.Waiting;
     public string HostGuessesState { get; set; } = "[]";

@@ -14,6 +14,15 @@ export const KEYBOARD_LAYOUTS: Record<string, KeyboardLayoutConfig> = {
     ],
     letterPattern: /^[a-zA-Z]$/,
   },
+  bg: {
+    language: 'bg',
+    rows: [
+      ['Я', 'В', 'Е', 'Р', 'Т', 'Ъ', 'У', 'И', 'О', 'П', 'Ш'],
+      ['А', 'С', 'Д', 'Ф', 'Г', 'Х', 'Й', 'К', 'Л', 'Щ'],
+      ['З', 'Ь', 'Ц', 'Ж', 'Б', 'Н', 'М', 'Ч', 'Ю'],
+    ],
+    letterPattern: /^[абвгдежзийклмнопрстуфхцчшщъьюяАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЬЮЯ]$/,
+  },
 };
 
 export function getKeyboardLayout(language: string): KeyboardLayoutConfig {

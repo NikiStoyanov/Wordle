@@ -2,8 +2,8 @@
   <div class="auth-card">
     <div class="auth-header">
       <div class="auth-icon">📝</div>
-      <h2>Create Account</h2>
-      <p class="subtitle">Join to compete, save streaks, and view statistics</p>
+      <h2>{{ t().auth.registerTitle }}</h2>
+      <p class="subtitle">{{ t().auth.registerSubtitle }}</p>
     </div>
 
     @if (errorMessage()) {
@@ -14,44 +14,42 @@
 
     <form [formGroup]="form" (ngSubmit)="onSubmit()" novalidate>
       <div class="form-group">
-        <label for="reg-username">Username</label>
+        <label for="reg-username">{{ t().auth.usernameLabel }}</label>
         <input
           id="reg-username"
           type="text"
           formControlName="username"
-          placeholder="Choose a username"
+          [placeholder]="t().auth.usernameChoosePlaceholder"
           autocomplete="username"
           [class.invalid]="form.controls.username.invalid && form.controls.username.touched"
         />
         @if (form.controls.username.invalid && form.controls.username.touched) {
-          <span class="field-error">
-            Username must be 3–30 characters (letters, numbers, dots, hyphens, underscores).
-          </span>
+          <span class="field-error">{{ t().auth.usernamePatternError }}</span>
         }
       </div>
 
       <div class="form-group">
-        <label for="reg-password">Password</label>
+        <label for="reg-password">{{ t().auth.passwordLabel }}</label>
         <input
           id="reg-password"
           type="password"
           formControlName="password"
-          placeholder="Create a password"
+          [placeholder]="t().auth.passwordCreatePlaceholder"
           autocomplete="new-password"
           [class.invalid]="form.controls.password.invalid && form.controls.password.touched"
         />
         @if (form.controls.password.invalid && form.controls.password.touched) {
-          <span class="field-error">Password must be at least 6 characters.</span>
+          <span class="field-error">{{ t().auth.passwordMinError }}</span>
         }
       </div>
 
       <div class="form-group">
-        <label for="reg-confirm">Confirm Password</label>
+        <label for="reg-confirm">{{ t().auth.confirmPasswordLabel }}</label>
         <input
           id="reg-confirm"
           type="password"
           formControlName="confirmPassword"
-          placeholder="Repeat your password"
+          [placeholder]="t().auth.confirmPasswordPlaceholder"
           autocomplete="new-password"
           [class.invalid]="
             (form.controls.confirmPassword.invalid || form.errors?.['passwordsMismatch']) &&
@@ -59,26 +57,26 @@
           "
         />
         @if (form.errors?.['passwordsMismatch'] && form.controls.confirmPassword.touched) {
-          <span class="field-error">Passwords do not match.</span>
+          <span class="field-error">{{ t().auth.passwordsMismatch }}</span>
         }
       </div>
 
       <button type="submit" class="submit-btn" [disabled]="isLoading()">
         @if (isLoading()) {
-          <span class="spinner"></span> Creating account...
+          <span class="spinner"></span> {{ t().auth.creatingAccount }}
         } @else {
-          Sign Up
+          {{ t().auth.signUpBtn }}
         }
       </button>
     </form>
 
     <div class="auth-footer">
-      <span>Already have an account?</span>
-      <a routerLink="/login" class="link">Log in</a>
+      <span>{{ t().auth.haveAccount }}</span>
+      <a routerLink="/login" class="link">{{ t().auth.logInLink }}</a>
     </div>
 
     <div class="back-link">
-      <a routerLink="/" class="link-subtle">← Back to Game</a>
+      <a routerLink="/" class="link-subtle">{{ t().auth.backToGame }}</a>
     </div>
   </div>
 </div>

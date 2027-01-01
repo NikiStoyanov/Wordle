@@ -1,53 +1,53 @@
 <div class="modal-backdrop" (click)="close()">
   <div class="modal-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="how-title">
     <div class="modal-header">
-      <h3 id="how-title">How To Play</h3>
-      <button class="close-btn" (click)="close()" aria-label="Close">✕</button>
+      <h3 id="how-title">{{ t().howToPlay.title }}</h3>
+      <button class="close-btn" (click)="close()" [attr.aria-label]="t().settings.close">✕</button>
     </div>
 
     <div class="modal-body">
-      <p class="intro">Guess the secret word in <strong>6 tries</strong>.</p>
+      <p class="intro">{{ t().howToPlay.introPrefix }} <strong>{{ t().howToPlay.introTries }}</strong>.</p>
       <ul class="rules-list">
-        <li>Each guess must be a valid English word matching the selected length (<strong>3 to 8 letters</strong>).</li>
-        <li>The color of the tiles changes after each guess to show how close your guess was.</li>
-        <li><strong>Daily</strong> gives one shared challenge per day for each length; <strong>Practice</strong> gives unlimited random words.</li>
-        <li><strong>Hard Mode</strong> requires every revealed clue to be reused in subsequent guesses.</li>
+        <li>
+          {{ t().howToPlay.rule1Prefix }}<strong>{{ t().howToPlay.rule1Range }}</strong>{{ t().howToPlay.rule1Suffix }}
+        </li>
+        <li>{{ t().howToPlay.rule2 }}</li>
+        <li>
+          <strong>{{ t().howToPlay.rule3Daily }}</strong>{{ t().howToPlay.rule3Mid }}<strong>{{ t().howToPlay.rule3Practice }}</strong>{{ t().howToPlay.rule3Suffix }}
+        </li>
+        <li>
+          <strong>{{ t().howToPlay.rule4HardMode }}</strong>{{ t().howToPlay.rule4Suffix }}
+        </li>
       </ul>
 
       <div class="examples">
-        <h4>Examples</h4>
+        <h4>{{ t().howToPlay.examplesTitle }}</h4>
 
         <div class="example-block">
           <div class="example-row">
-            <span class="mini-tile correct">W</span>
-            <span class="mini-tile">E</span>
-            <span class="mini-tile">A</span>
-            <span class="mini-tile">R</span>
-            <span class="mini-tile">Y</span>
+            @for (ch of example1Tiles(); track $index) {
+              <span class="mini-tile" [class.correct]="$index === 0">{{ ch }}</span>
+            }
           </div>
-          <p><strong>W</strong> is in the word and in the correct spot.</p>
+          <p><strong>{{ t().howToPlay.example1Letter }}</strong> {{ t().howToPlay.example1Desc }}</p>
         </div>
 
         <div class="example-block">
           <div class="example-row">
-            <span class="mini-tile">P</span>
-            <span class="mini-tile present">I</span>
-            <span class="mini-tile">L</span>
-            <span class="mini-tile">L</span>
-            <span class="mini-tile">S</span>
+            @for (ch of example2Tiles(); track $index) {
+              <span class="mini-tile" [class.present]="$index === 1">{{ ch }}</span>
+            }
           </div>
-          <p><strong>I</strong> is in the word but in the wrong spot.</p>
+          <p><strong>{{ t().howToPlay.example2Letter }}</strong> {{ t().howToPlay.example2Desc }}</p>
         </div>
 
         <div class="example-block">
           <div class="example-row">
-            <span class="mini-tile">V</span>
-            <span class="mini-tile">A</span>
-            <span class="mini-tile">G</span>
-            <span class="mini-tile absent">U</span>
-            <span class="mini-tile">E</span>
+            @for (ch of example3Tiles(); track $index) {
+              <span class="mini-tile" [class.absent]="$index === 3">{{ ch }}</span>
+            }
           </div>
-          <p><strong>U</strong> is not in the word in any spot.</p>
+          <p><strong>{{ t().howToPlay.example3Letter }}</strong> {{ t().howToPlay.example3Desc }}</p>
         </div>
       </div>
     </div>

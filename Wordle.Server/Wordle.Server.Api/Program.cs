@@ -47,6 +47,7 @@ builder.Services.AddScoped<DailyChallengeService>();
 builder.Services.AddScoped<PracticeService>();
 builder.Services.AddScoped<MultiplayerService>();
 builder.Services.AddScoped<AdminService>();
+builder.Services.AddHostedService<RoomCleanupService>();
 
 builder.Services.AddSignalR();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
@@ -140,7 +141,10 @@ using (var scope = app.Services.CreateScope())
         var dictionaryFiles = builder.Configuration.GetSection("DictionaryFiles").Get<string[]>();
 
         await DbSeeder.SeedWordsAsync(context, dictionariesPath, logger, dictionaryFiles);
-        await DbSeeder.SeedDailyChallengesAsync(context, DateTime.UtcNow.Date, logger);
+        foreach (var lang in DbSeeder.SupportedLanguages)
+        {
+            await DbSeeder.SeedDailyChallengesAsync(context, DateTime.UtcNow.Date, logger, lang);
+        }
         await DbSeeder.SeedAdminUserAsync(
             context,
             builder.Configuration["AdminSeed:Username"],

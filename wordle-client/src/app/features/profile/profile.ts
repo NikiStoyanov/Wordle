@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import {
   FormBuilder,
   ReactiveFormsModule,
@@ -9,6 +9,7 @@ import {
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { I18nService } from '../../core/services/i18n.service';
 import { AVAILABLE_WORD_LENGTHS, WordLength } from '../../core/services/settings.service';
 import { UserProfile } from '../../core/models/auth';
 import { UserStatsDto } from '../../core/models/game';
@@ -34,6 +35,8 @@ export class Profile implements OnInit {
   private readonly fb = inject(FormBuilder);
   readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  readonly i18n = inject(I18nService);
+  readonly t = this.i18n.translations;
 
   readonly profile = signal<UserProfile | null>(null);
   readonly isLoading = signal(false);
@@ -84,13 +87,25 @@ export class Profile implements OnInit {
     password: ['', [Validators.required]],
   });
 
-  ngOnInit(): void {
-    this.loadProfile();
+  private initialized = false;
+
+  constructor() {
+    effect(() => {
+      const lang = this.i18n.gameLanguage();
+      if (this.initialized) {
+        this.loadProfile(lang);
+      }
+    });
   }
 
-  loadProfile(): void {
+  ngOnInit(): void {
+    this.initialized = true;
+    this.loadProfile(this.i18n.gameLanguage());
+  }
+
+  loadProfile(language: string = this.i18n.gameLanguage()): void {
     this.isLoading.set(true);
-    this.authService.getProfile().subscribe({
+    this.authService.getProfile(language).subscribe({
       next: (data: UserProfile) => {
         this.isLoading.set(false);
         this.profile.set(data);
@@ -117,16 +132,16 @@ export class Profile implements OnInit {
     this.authService.updateUsername({ username: username.trim() }).subscribe({
       next: () => {
         this.isUpdatingUsername.set(false);
-        this.usernameSuccess.set('Username successfully updated!');
+        this.usernameSuccess.set(this.t().profile.usernameUpdated);
         if (this.profile()) {
           this.profile.update((p) => (p ? { ...p, username: username.trim() } : null));
         }
       },
       error: (err: any) => {
         this.isUpdatingUsername.set(false);
-        const msg =
-          err?.error?.message || err?.error?.Message || 'Failed to update username.';
-        this.usernameError.set(msg);
+        this.usernameError.set(
+          this.i18n.translateError(err, this.t().profile.usernameUpdateFailed)
+        );
       },
     });
   }
@@ -146,14 +161,14 @@ export class Profile implements OnInit {
     this.authService.changePassword({ currentPassword, newPassword }).subscribe({
       next: () => {
         this.isChangingPassword.set(false);
-        this.passwordSuccess.set('Password changed successfully!');
+        this.passwordSuccess.set(this.t().profile.passwordUpdated);
         this.passwordForm.reset();
       },
       error: (err: any) => {
         this.isChangingPassword.set(false);
-        const msg =
-          err?.error?.message || err?.error?.Message || 'Failed to change password.';
-        this.passwordError.set(msg);
+        this.passwordError.set(
+          this.i18n.translateError(err, this.t().profile.passwordUpdateFailed)
+        );
       },
     });
   }
@@ -175,7 +190,9 @@ export class Profile implements OnInit {
       },
       error: (err: any) => {
         this.isDeletingAccount.set(false);
-        this.deleteAccountError.set(err?.error?.message || 'Failed to delete account.');
+        this.deleteAccountError.set(
+          this.i18n.translateError(err, this.t().profile.deleteAccountFailed)
+        );
       },
     });
   }

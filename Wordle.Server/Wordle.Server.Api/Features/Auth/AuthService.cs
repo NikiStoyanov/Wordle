@@ -60,12 +60,30 @@ public class AuthService
         return _tokenService.GenerateJwtToken(user);
     }
 
-    public async Task<UserDto> GetCurrentUserAsync(int userId)
+    public async Task<UserDto> GetCurrentUserAsync(int userId, string? language = null)
     {
         var user = await FindUserByIdAsync(userId)
             ?? throw new NotFoundException("USER_NOT_FOUND", "User not found.");
 
-        return await MapToDtoAsync(user);
+        var statsLanguage = NormalizeLanguage(language ?? user.PreferredLanguage);
+        return await MapToDtoAsync(user, statsLanguage);
+    }
+
+    public async Task<string> UpdatePreferredLanguageAsync(int userId, UpdateLanguageDto dto)
+    {
+        var cleanLanguage = NormalizeLanguage(dto.Language);
+        if (!DbSeeder.SupportedLanguages.Contains(cleanLanguage))
+        {
+            throw new ValidationException("UNSUPPORTED_LANGUAGE", "Supported languages are 'en' and 'bg'.");
+        }
+
+        var user = await FindUserByIdAsync(userId)
+            ?? throw new NotFoundException("USER_NOT_FOUND", "User not found.");
+
+        user.PreferredLanguage = cleanLanguage;
+        await _context.SaveChangesAsync();
+
+        return user.PreferredLanguage;
     }
 
     public async Task<string> UpdateUsernameAsync(int userId, UpdateUsernameDto dto)
@@ -127,29 +145,33 @@ public class AuthService
     private Task<User?> FindUserByIdAsync(int userId) =>
         _context.Users.FirstOrDefaultAsync(u => u.Id == userId);
 
-    private async Task<UserDto> MapToDtoAsync(User user)
+    private static string NormalizeLanguage(string? language) =>
+        string.IsNullOrWhiteSpace(language) ? "en" : language.Trim().ToLowerInvariant();
+
+    private async Task<UserDto> MapToDtoAsync(User user, string statsLanguage)
     {
         var today = DateTime.UtcNow.Date;
         var allStats = await _context.UserWordStats
-            .Where(s => s.UserId == user.Id && s.Language == "en")
+            .Where(s => s.UserId == user.Id && s.Language == statsLanguage)
             .OrderBy(s => s.WordLength)
             .ToListAsync();
         var allAttempts = await _context.UserDailyAttempts
             .Include(a => a.DailyChallenge)
-            .Where(a => a.UserId == user.Id)
+            .Where(a => a.UserId == user.Id && a.DailyChallenge.Language == statsLanguage)
             .ToListAsync();
-        var statsByLength = StatsCalculator.BuildAllLengthStats(allStats, allAttempts, "en", today);
+        var statsByLength = StatsCalculator.BuildAllLengthStats(allStats, allAttempts, statsLanguage, today);
 
         var bestActiveStreak = statsByLength.Count > 0 ? statsByLength.Max(s => s.CurrentStreak) : 0;
-        var maxStreak = Math.Max(user.MaxStreak, statsByLength.Count > 0 ? statsByLength.Max(s => s.MaxStreak) : 0);
-        var totalPlayed = allStats.Count > 0 ? statsByLength.Sum(s => s.TotalGamesPlayed) : user.TotalGamesPlayed;
-        var totalWon = allStats.Count > 0 ? statsByLength.Sum(s => s.TotalGamesWon) : user.TotalGamesWon;
+        var maxStreak = statsByLength.Count > 0 ? statsByLength.Max(s => s.MaxStreak) : 0;
+        var totalPlayed = statsByLength.Sum(s => s.TotalGamesPlayed);
+        var totalWon = statsByLength.Sum(s => s.TotalGamesWon);
 
         return new UserDto
         {
             Id = user.Id,
             Username = user.Username,
             Role = user.Role,
+            PreferredLanguage = user.PreferredLanguage,
             CurrentStreak = bestActiveStreak,
             MaxStreak = maxStreak,
             TotalGamesPlayed = totalPlayed,

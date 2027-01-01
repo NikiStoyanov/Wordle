@@ -7,6 +7,7 @@ public class CreateMatchDto
 {
     public int Length { get; set; } = 5;
     public string Language { get; set; } = "en";
+    public bool HardMode { get; set; }
 }
 
 public class SubmitMatchGuessDto
@@ -19,6 +20,7 @@ public class MatchStateDto
     public string RoomCode { get; set; } = string.Empty;
     public int WordLength { get; set; } = 5;
     public string Language { get; set; } = "en";
+    public bool HardMode { get; set; }
     public MatchStatus Status { get; set; }
     public int HostId { get; set; }
     public string HostUsername { get; set; } = string.Empty;
@@ -52,4 +54,31 @@ public class MatchGuessResultDto
     public LetterState[] OpponentRowStates { get; set; } = Array.Empty<LetterState>();
     public int AttemptsUsed { get; set; }
     public string? CorrectWord { get; set; }
+}
+
+public class MatchHistoryItemDto
+{
+    public string RoomCode { get; set; } = string.Empty;
+    public int WordLength { get; set; }
+    public string Language { get; set; } = "en";
+    public bool HardMode { get; set; }
+    public MatchStatus Status { get; set; }
+    public string OpponentUsername { get; set; } = string.Empty;
+    public string Result { get; set; } = string.Empty; // "Won", "Lost", "Draw", "Cancelled"
+    public string? TargetWord { get; set; }
+    public int MyAttempts { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime? FinishedAtUtc { get; set; }
+}
+
+public class LeaderboardEntryDto
+{
+    public int Rank { get; set; }
+    public int UserId { get; set; }
+    public string Username { get; set; } = string.Empty;
+    public int MatchesPlayed { get; set; }
+    public int Wins { get; set; }
+    public int Draws { get; set; }
+    public int Losses { get; set; }
+    public double WinRate { get; set; }
 }

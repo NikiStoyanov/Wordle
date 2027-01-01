@@ -3,6 +3,7 @@ import { AuthService } from '../../../../core/services/auth.service';
 import { GameService } from '../../../../core/services/game.service';
 import { GuestProgressService } from '../../../../core/services/guest-progress.service';
 import { SettingsService, WordLength } from '../../../../core/services/settings.service';
+import { I18nService } from '../../../../core/services/i18n.service';
 import { UserStatsDto } from '../../../../core/models/game';
 
 @Component({
@@ -16,6 +17,8 @@ export class StatsModal implements OnInit, OnDestroy {
   private readonly gameService = inject(GameService);
   private readonly guestProgress = inject(GuestProgressService);
   readonly settingsService = inject(SettingsService);
+  readonly i18n = inject(I18nService);
+  readonly t = this.i18n.translations;
 
   readonly availableLengths = this.settingsService.availableLengths;
   readonly selectedLength = signal<WordLength>(this.settingsService.wordLength());
@@ -122,7 +125,8 @@ export class StatsModal implements OnInit, OnDestroy {
       )
       .join('\n');
 
-    const text = `Wordle (${share.wordLength} Letters) ${dateLabel} ${scoreText}${hardMarker}\n\n${grid}`;
+    const langTag = this.i18n.language().toUpperCase();
+    const text = `Wordle ${langTag} (${share.wordLength}${this.t().app.letterShort}) ${dateLabel} ${scoreText}${hardMarker}\n\n${grid}`;
 
     try {
       if (navigator.clipboard?.writeText) {
@@ -154,9 +158,10 @@ export class StatsModal implements OnInit, OnDestroy {
   }
 
   private loadStats(): void {
+    const lang = this.i18n.gameLanguage();
     if (this.authService.isAuthenticated()) {
       this.isLoading.set(true);
-      this.gameService.getAllStats().subscribe({
+      this.gameService.getAllStats(lang).subscribe({
         next: (stats) => {
           this.isLoading.set(false);
           this.allStats.set(stats);
@@ -166,7 +171,7 @@ export class StatsModal implements OnInit, OnDestroy {
         },
       });
     } else {
-      this.allStats.set(this.guestProgress.getAllGuestStats());
+      this.allStats.set(this.guestProgress.getAllGuestStats(undefined, lang));
     }
   }
 

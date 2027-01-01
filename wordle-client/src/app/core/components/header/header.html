@@ -1,27 +1,47 @@
 <header class="app-header">
   <div class="header-left">
     <a routerLink="/" class="title-link">
-      <h1 class="title">WORDLE</h1>
+      <h1 class="title">{{ t().app.title }}</h1>
     </a>
   </div>
 
   <div class="header-right">
     @if (isAdmin()) {
-      <a routerLink="/admin" class="icon-btn admin-link" title="Admin Panel" aria-label="Admin Panel">
-        🛡️ <span class="admin-label">Admin</span>
+      <a
+        routerLink="/admin"
+        class="icon-btn admin-link"
+        [title]="t().header.adminPanel"
+        [attr.aria-label]="t().header.adminPanel"
+      >
+        🛡️ <span class="admin-label">{{ t().header.adminLabel }}</span>
       </a>
     }
 
-    <a routerLink="/multiplayer" class="icon-btn mp-link" title="Multiplayer Duel" aria-label="Multiplayer">
-      ⚔️ <span class="mp-label">Duel</span>
+    <a
+      routerLink="/multiplayer"
+      class="icon-btn mp-link"
+      [title]="t().header.multiplayerDuel"
+      [attr.aria-label]="t().header.multiplayerDuel"
+    >
+      ⚔️ <span class="mp-label">{{ t().header.duelLabel }}</span>
     </a>
 
     <button
       type="button"
       class="icon-btn"
+      (click)="toggleLanguage()"
+      [title]="t().header.switchLanguage"
+      [attr.aria-label]="t().header.switchLanguage"
+    >
+      🌐 <span class="length-badge">{{ currentLanguage().toUpperCase() }}</span>
+    </button>
+
+    <button
+      type="button"
+      class="icon-btn"
       (click)="openHowToPlay()"
-      title="How To Play"
-      aria-label="How To Play"
+      [title]="t().header.howToPlay"
+      [attr.aria-label]="t().header.howToPlay"
     >
       ❓
     </button>
@@ -30,8 +50,8 @@
       type="button"
       class="icon-btn"
       (click)="openStats()"
-      title="Statistics"
-      aria-label="Statistics"
+      [title]="t().header.statistics"
+      [attr.aria-label]="t().header.statistics"
     >
       📊
     </button>
@@ -40,25 +60,27 @@
       type="button"
       class="icon-btn settings-btn"
       (click)="toggleSettings()"
-      title="Global Settings"
-      aria-label="Settings"
+      [title]="t().header.globalSettings"
+      [attr.aria-label]="t().header.settingsAria"
     >
       <span class="gear-icon">⚙️</span>
-      <span class="length-badge">{{ currentWordLength() }}L</span>
+      <span class="length-badge">{{ currentWordLength() }}{{ t().app.letterShort }}</span>
     </button>
 
     @if (isAuthenticated()) {
       <div class="user-info">
-        <a routerLink="/profile" class="user-badge" title="Go to Profile Settings">
+        <a routerLink="/profile" class="user-badge" [title]="t().header.profileTitle">
           <span class="avatar-icon">👤</span>
           <span class="username">{{ currentUser()?.username }}</span>
         </a>
-        <button type="button" class="auth-btn logout-btn" (click)="logout()">Log Out</button>
+        <button type="button" class="auth-btn logout-btn" (click)="logout()">
+          {{ t().header.logOut }}
+        </button>
       </div>
     } @else {
       <div class="guest-actions">
-        <a routerLink="/login" class="auth-btn login-btn">Log In</a>
-        <a routerLink="/register" class="auth-btn register-btn">Sign Up</a>
+        <a routerLink="/login" class="auth-btn login-btn">{{ t().header.logIn }}</a>
+        <a routerLink="/register" class="auth-btn register-btn">{{ t().header.signUp }}</a>
       </div>
     }
   </div>
@@ -76,17 +98,43 @@
   <div class="modal-backdrop" (click)="closeSettings()">
     <div class="modal-dialog" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
       <div class="modal-header">
-        <h3>Game Settings</h3>
-        <button type="button" class="close-btn" (click)="closeSettings()" aria-label="Close">✕</button>
+        <h3>{{ t().settings.title }}</h3>
+        <button type="button" class="close-btn" (click)="closeSettings()" [attr.aria-label]="t().settings.close">
+          ✕
+        </button>
       </div>
 
       <div class="modal-content">
         <div class="setting-item">
           <div class="setting-text">
-            <span class="setting-title">Word Length</span>
-            <span class="setting-description">
-              Choose the length of words to guess (3 to 8 letters). Each length tracks its own daily challenge and streak!
-            </span>
+            <span class="setting-title">{{ t().settings.languageTitle }}</span>
+            <span class="setting-description">{{ t().settings.languageDesc }}</span>
+          </div>
+
+          <div class="length-selector">
+            <button
+              type="button"
+              class="length-btn"
+              [class.active]="currentLanguage() === 'en'"
+              (click)="selectLanguage('en')"
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              class="length-btn"
+              [class.active]="currentLanguage() === 'bg'"
+              (click)="selectLanguage('bg')"
+            >
+              BG
+            </button>
+          </div>
+        </div>
+
+        <div class="setting-item">
+          <div class="setting-text">
+            <span class="setting-title">{{ t().settings.wordLengthTitle }}</span>
+            <span class="setting-description">{{ t().settings.wordLengthDesc }}</span>
           </div>
 
           <div class="length-selector">
@@ -105,12 +153,12 @@
 
         <div class="setting-toggle-row">
           <div class="setting-text">
-            <span class="setting-title">Hard Mode</span>
+            <span class="setting-title">{{ t().settings.hardModeTitle }}</span>
             <span class="setting-description">
               @if (activeGameInProgress()) {
-                Hard Mode can only be toggled before starting a round.
+                {{ t().settings.hardModeLockedDesc }}
               } @else {
-                Any revealed hints must be used in subsequent guesses.
+                {{ t().settings.hardModeDesc }}
               }
             </span>
           </div>
@@ -129,8 +177,8 @@
 
         <div class="setting-toggle-row">
           <div class="setting-text">
-            <span class="setting-title">Light Theme</span>
-            <span class="setting-description">Switch between dark and light appearance.</span>
+            <span class="setting-title">{{ t().settings.lightThemeTitle }}</span>
+            <span class="setting-description">{{ t().settings.lightThemeDesc }}</span>
           </div>
           <button
             type="button"
@@ -146,8 +194,8 @@
 
         <div class="setting-toggle-row">
           <div class="setting-text">
-            <span class="setting-title">High Contrast Mode</span>
-            <span class="setting-description">For improved color vision (orange and blue tiles).</span>
+            <span class="setting-title">{{ t().settings.highContrastTitle }}</span>
+            <span class="setting-description">{{ t().settings.highContrastDesc }}</span>
           </div>
           <button
             type="button"
@@ -163,7 +211,7 @@
       </div>
 
       <div class="modal-footer">
-        <button type="button" class="primary-btn" (click)="closeSettings()">Done</button>
+        <button type="button" class="primary-btn" (click)="closeSettings()">{{ t().settings.done }}</button>
       </div>
     </div>
   </div>

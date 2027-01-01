@@ -118,6 +118,20 @@ public class MultiplayerController : ApiControllerBase
         return Ok(state);
     }
 
+    [HttpGet("history")]
+    public async Task<IActionResult> GetHistory([FromQuery] int limit = 20)
+    {
+        if (!TryGetUserId(out int userId))
+            return Unauthorized(new { ErrorCode = "INVALID_TOKEN", Message = "Invalid or missing token claims." });
+
+        return Ok(await _multiplayerService.GetMatchHistoryAsync(userId, limit));
+    }
+
+    [HttpGet("leaderboard")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetLeaderboard([FromQuery] int limit = 15) =>
+        Ok(await _multiplayerService.GetLeaderboardAsync(limit));
+
     [HttpPost("rooms/{roomCode}/rematch")]
     public async Task<IActionResult> CreateOrJoinRematch(string roomCode)
     {

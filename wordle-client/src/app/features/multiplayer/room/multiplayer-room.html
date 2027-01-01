@@ -6,20 +6,29 @@
   }
 
   @if (isLoading()) {
-    <div class="loading-box">Loading match room...</div>
+    <div class="loading-box">{{ t().multiplayer.loadingRoom }}</div>
   } @else if (matchState(); as match) {
     <div class="room-header">
       <div class="room-meta">
-        <span class="room-badge">Room: <strong>{{ match.roomCode }}</strong></span>
-        <span class="length-tag">{{ match.wordLength }} Letters</span>
+        <span class="room-badge">{{ t().multiplayer.roomLabel }} <strong>{{ match.roomCode }}</strong></span>
+        <span class="length-tag">
+          {{ i18n.format(t().multiplayer.lettersTag, { length: match.wordLength }) }} · {{ match.language.toUpperCase() }}
+        </span>
+        @if (match.hardMode) {
+          <span class="hard-badge" [title]="t().board.hardModeActiveTitle">{{ t().app.hardModeBadge }}</span>
+        }
       </div>
       <div class="room-actions">
         <button type="button" class="secondary-btn" (click)="copyInviteLink()">
-          @if (copiedCode()) { ✓ Link Copied } @else { 🔗 Copy Invite }
+          @if (copiedCode()) {
+            {{ t().multiplayer.linkCopied }}
+          } @else {
+            {{ t().multiplayer.copyInvite }}
+          }
         </button>
         @if (match.status === 'Waiting' || match.status === 'InProgress') {
           <button type="button" class="danger-btn" (click)="onForfeit()">
-            {{ match.status === 'Waiting' ? 'Cancel Room' : 'Forfeit' }}
+            {{ match.status === 'Waiting' ? t().multiplayer.cancelRoom : t().multiplayer.forfeit }}
           </button>
         }
       </div>
@@ -27,26 +36,30 @@
 
     @if (match.status === 'Waiting') {
       <div class="waiting-card">
-        <h3>Waiting for Opponent...</h3>
-        <p>Share code <strong class="big-code">{{ match.roomCode }}</strong> or copy the invite link above.</p>
+        <h3>{{ t().multiplayer.waitingTitle }}</h3>
+        <p>
+          {{ t().multiplayer.waitingDescPrefix }}
+          <strong class="big-code">{{ match.roomCode }}</strong>
+          {{ t().multiplayer.waitingDescSuffix }}
+        </p>
       </div>
     } @else {
       @if (match.status === 'Finished') {
         <div class="result-banner">
           <h3>{{ resultHeadline() }}</h3>
           @if (match.correctWord) {
-            <p>Secret Word: <strong>{{ match.correctWord }}</strong></p>
+            <p>{{ t().multiplayer.secretWordLabel }} <strong>{{ match.correctWord }}</strong></p>
           }
           <div class="result-actions">
-            <button type="button" class="primary-btn" (click)="onRematch()">Rematch</button>
-            <a routerLink="/multiplayer" class="secondary-btn link-btn">Lobby</a>
+            <button type="button" class="primary-btn" (click)="onRematch()">{{ t().multiplayer.rematch }}</button>
+            <a routerLink="/multiplayer" class="secondary-btn link-btn">{{ t().multiplayer.lobby }}</a>
           </div>
         </div>
       }
 
       <div class="duel-grid">
         <div class="player-pane">
-          <h4>You</h4>
+          <h4>{{ t().multiplayer.you }}</h4>
           <div class="board" [style.--word-length]="match.wordLength">
             @for (row of boardState; track $index; let rIdx = $index) {
               <div class="row" [class.shake]="isShakingRow() === rIdx">
@@ -77,7 +90,9 @@
               <div class="spacer"></div>
             </div>
             <div class="key-row">
-              <button type="button" class="key action" (click)="onKeyPress('ENTER')">ENTER</button>
+              <button type="button" class="key action" (click)="onKeyPress('ENTER')">
+                {{ t().app.enterKey }}
+              </button>
               @for (key of keyboardLayout().rows[2]; track key) {
                 <button type="button" class="key" [class]="getKeyState(key)" (click)="onKeyPress(key)">
                   {{ key }}
@@ -104,8 +119,8 @@
     }
   } @else {
     <div class="waiting-card">
-      <h3>Room Unavailable</h3>
-      <a routerLink="/multiplayer" class="primary-btn link-btn">Back to Lobby</a>
+      <h3>{{ t().multiplayer.roomUnavailable }}</h3>
+      <a routerLink="/multiplayer" class="primary-btn link-btn">{{ t().multiplayer.backToLobby }}</a>
     </div>
   }
 </div>

@@ -3,6 +3,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../core/services/admin.service';
 import { AuthService } from '../../core/services/auth.service';
+import { I18nService, SupportedLanguage } from '../../core/services/i18n.service';
 import {
   AdminDailyChallengeDto,
   AdminDashboardDto,
@@ -15,6 +16,11 @@ import {
 
 export type AdminTab = 'overview' | 'users' | 'dictionary' | 'challenges' | 'matches';
 
+export interface PendingAdminConfirm {
+  message: string;
+  onConfirm: () => void;
+}
+
 @Component({
   selector: 'app-admin',
   standalone: true,
@@ -25,11 +31,16 @@ export type AdminTab = 'overview' | 'users' | 'dictionary' | 'challenges' | 'mat
 export class Admin implements OnInit {
   private readonly adminService = inject(AdminService);
   private readonly authService = inject(AuthService);
+  readonly i18n = inject(I18nService);
+  readonly t = this.i18n.translations;
 
   readonly currentUser = this.authService.currentUser;
   readonly activeTab = signal<AdminTab>('overview');
   readonly errorMessage = signal('');
   readonly successMessage = signal('');
+  readonly pendingConfirm = signal<PendingAdminConfirm | null>(null);
+
+  selectedLanguage: SupportedLanguage = this.i18n.language();
 
   readonly dashboard = signal<AdminDashboardDto | null>(null);
   readonly dashboardLoading = signal(false);
@@ -68,6 +79,12 @@ export class Admin implements OnInit {
     this.loadDashboard();
   }
 
+  onLanguageFilterChange(): void {
+    this.wordsPage = 1;
+    this.clearNotices();
+    this.refreshActiveTab();
+  }
+
   selectTab(tab: AdminTab): void {
     this.activeTab.set(tab);
     this.clearNotices();
@@ -96,14 +113,14 @@ export class Admin implements OnInit {
 
   loadDashboard(): void {
     this.dashboardLoading.set(true);
-    this.adminService.getDashboard().subscribe({
+    this.adminService.getDashboard(this.selectedLanguage).subscribe({
       next: (data) => {
         this.dashboard.set(data);
         this.dashboardLoading.set(false);
       },
       error: (err) => {
         this.dashboardLoading.set(false);
-        this.errorMessage.set(this.extractError(err, 'Failed to load dashboard metrics.'));
+        this.errorMessage.set(this.i18n.translateError(err, this.t().admin.errLoadDashboard));
       },
     });
   }
@@ -134,7 +151,7 @@ export class Admin implements OnInit {
         },
         error: (err) => {
           this.usersLoading.set(false);
-          this.errorMessage.set(this.extractError(err, 'Failed to load users.'));
+          this.errorMessage.set(this.i18n.translateError(err, this.t().admin.errLoadUsers));
         },
       });
   }
@@ -144,11 +161,16 @@ export class Admin implements OnInit {
     const targetRole = user.role === 'Admin' ? 'User' : 'Admin';
     this.adminService.updateUserRole(user.id, targetRole).subscribe({
       next: (updated) => {
-        this.successMessage.set(`Updated role for '${updated.username}' to ${updated.role}.`);
+        this.successMessage.set(
+          this.i18n.format(this.t().admin.msgRoleUpdated, {
+            username: updated.username,
+            role: updated.role,
+          })
+        );
         this.loadUsers();
       },
       error: (err) => {
-        this.errorMessage.set(this.extractError(err, 'Failed to update user role.'));
+        this.errorMessage.set(this.i18n.translateError(err, this.t().admin.errUpdateRole));
       },
     });
   }
@@ -157,11 +179,13 @@ export class Admin implements OnInit {
     this.clearNotices();
     this.adminService.softDeleteUser(user.id).subscribe({
       next: () => {
-        this.successMessage.set(`Soft-deleted user '${user.username}'.`);
+        this.successMessage.set(
+          this.i18n.format(this.t().admin.msgUserDeleted, { username: user.username })
+        );
         this.loadUsers();
       },
       error: (err) => {
-        this.errorMessage.set(this.extractError(err, 'Failed to delete user.'));
+        this.errorMessage.set(this.i18n.translateError(err, this.t().admin.errDeleteUser));
       },
     });
   }
@@ -170,11 +194,13 @@ export class Admin implements OnInit {
     this.clearNotices();
     this.adminService.restoreUser(user.id).subscribe({
       next: (restored) => {
-        this.successMessage.set(`Restored user '${restored.username}'.`);
+        this.successMessage.set(
+          this.i18n.format(this.t().admin.msgUserRestored, { username: restored.username })
+        );
         this.loadUsers();
       },
       error: (err) => {
-        this.errorMessage.set(this.extractError(err, 'Failed to restore user.'));
+        this.errorMessage.set(this.i18n.translateError(err, this.t().admin.errRestoreUser));
       },
     });
   }
@@ -205,6 +231,7 @@ export class Admin implements OnInit {
         length: this.wordLengthFilter,
         activeOnly,
         candidatesOnly,
+        language: this.selectedLanguage,
         page: this.wordsPage,
         pageSize: 25,
       })
@@ -215,7 +242,7 @@ export class Admin implements OnInit {
         },
         error: (err) => {
           this.wordsLoading.set(false);
-          this.errorMessage.set(this.extractError(err, 'Failed to load dictionary words.'));
+          this.errorMessage.set(this.i18n.translateError(err, this.t().admin.errLoadWords));
         },
       });
   }
@@ -224,25 +251,27 @@ export class Admin implements OnInit {
     this.clearNotices();
     const cleaned = this.newWordText.trim().toUpperCase();
     if (cleaned.length < 3 || cleaned.length > 8) {
-      this.errorMessage.set('Word must be between 3 and 8 letters.');
+      this.errorMessage.set(this.t().admin.errWordLength);
       return;
     }
 
     this.adminService
       .addWord({
         text: cleaned,
-        language: 'en',
+        language: this.selectedLanguage,
         isActive: this.newWordActive,
         isAnswerCandidate: this.newWordCandidate,
       })
       .subscribe({
         next: (created) => {
           this.newWordText = '';
-          this.successMessage.set(`Added word '${created.text}' (${created.length} letters).`);
+          this.successMessage.set(
+            this.i18n.format(this.t().admin.msgWordAdded, { word: created.text })
+          );
           this.loadWords();
         },
         error: (err) => {
-          this.errorMessage.set(this.extractError(err, 'Failed to add word.'));
+          this.errorMessage.set(this.i18n.translateError(err, this.t().admin.errAddWord));
         },
       });
   }
@@ -256,12 +285,12 @@ export class Admin implements OnInit {
       .subscribe({
         next: (updated) => {
           this.successMessage.set(
-            `Updated '${updated.text}' (${updated.isActive ? 'Active' : 'Inactive'}).`
+            this.i18n.format(this.t().admin.msgWordUpdated, { word: updated.text })
           );
           this.loadWords();
         },
         error: (err) => {
-          this.errorMessage.set(this.extractError(err, 'Failed to update word.'));
+          this.errorMessage.set(this.i18n.translateError(err, this.t().admin.errUpdateWord));
         },
       });
   }
@@ -274,12 +303,12 @@ export class Admin implements OnInit {
       .subscribe({
         next: (updated) => {
           this.successMessage.set(
-            `Updated '${updated.text}' candidate status to ${updated.isAnswerCandidate ? 'Yes' : 'No'}.`
+            this.i18n.format(this.t().admin.msgWordUpdated, { word: updated.text })
           );
           this.loadWords();
         },
         error: (err) => {
-          this.errorMessage.set(this.extractError(err, 'Failed to update word.'));
+          this.errorMessage.set(this.i18n.translateError(err, this.t().admin.errUpdateWord));
         },
       });
   }
@@ -288,25 +317,27 @@ export class Admin implements OnInit {
     this.clearNotices();
     this.adminService.deleteWord(word.id).subscribe({
       next: () => {
-        this.successMessage.set(`Deleted word '${word.text}'.`);
+        this.successMessage.set(
+          this.i18n.format(this.t().admin.msgWordDeleted, { word: word.text })
+        );
         this.loadWords();
       },
       error: (err) => {
-        this.errorMessage.set(this.extractError(err, 'Failed to delete word.'));
+        this.errorMessage.set(this.i18n.translateError(err, this.t().admin.errDeleteWord));
       },
     });
   }
 
   loadDailyChallenges(): void {
     this.challengesLoading.set(true);
-    this.adminService.getDailyChallenges(this.challengeDate).subscribe({
+    this.adminService.getDailyChallenges(this.challengeDate, this.selectedLanguage).subscribe({
       next: (list) => {
         this.challenges.set(list);
         this.challengesLoading.set(false);
       },
       error: (err) => {
         this.challengesLoading.set(false);
-        this.errorMessage.set(this.extractError(err, 'Failed to load daily challenges.'));
+        this.errorMessage.set(this.i18n.translateError(err, this.t().admin.errLoadChallenges));
       },
     });
   }
@@ -314,15 +345,17 @@ export class Admin implements OnInit {
   generateChallenges(): void {
     this.clearNotices();
     this.challengesLoading.set(true);
-    this.adminService.generateDailyChallenges(this.challengeDate).subscribe({
+    this.adminService.generateDailyChallenges(this.challengeDate, this.selectedLanguage).subscribe({
       next: (list) => {
         this.challenges.set(list);
         this.challengesLoading.set(false);
-        this.successMessage.set(`Daily challenges ensured for ${this.challengeDate}.`);
+        this.successMessage.set(
+          this.i18n.format(this.t().admin.msgChallengesGenerated, { date: this.challengeDate })
+        );
       },
       error: (err) => {
         this.challengesLoading.set(false);
-        this.errorMessage.set(this.extractError(err, 'Failed to generate daily challenges.'));
+        this.errorMessage.set(this.i18n.translateError(err, this.t().admin.errGenerateChallenges));
       },
     });
   }
@@ -330,8 +363,10 @@ export class Admin implements OnInit {
   setDailyChallenge(): void {
     this.clearNotices();
     const wordText = this.overrideWordText.trim().toUpperCase();
-    if (!wordText) {
-      this.errorMessage.set('Please enter a word.');
+    if (!wordText || wordText.length !== Number(this.overrideLength)) {
+      this.errorMessage.set(
+        this.i18n.format(this.t().admin.errOverrideLength, { length: this.overrideLength })
+      );
       return;
     }
 
@@ -339,19 +374,23 @@ export class Admin implements OnInit {
       .setDailyChallenge({
         date: this.challengeDate,
         length: Number(this.overrideLength),
-        language: 'en',
+        language: this.selectedLanguage,
         wordText,
       })
       .subscribe({
         next: (saved) => {
           this.overrideWordText = '';
           this.successMessage.set(
-            `Set ${saved.length}-letter challenge for ${this.challengeDate} to '${saved.wordText}'.`
+            this.i18n.format(this.t().admin.msgChallengeSet, {
+              length: saved.length,
+              date: this.challengeDate,
+              word: saved.wordText,
+            })
           );
           this.loadDailyChallenges();
         },
         error: (err) => {
-          this.errorMessage.set(this.extractError(err, 'Failed to set daily challenge.'));
+          this.errorMessage.set(this.i18n.translateError(err, this.t().admin.errSetChallenge));
         },
       });
   }
@@ -364,6 +403,21 @@ export class Admin implements OnInit {
   formatSolveRate(attempts: number, solved: number): string {
     if (attempts <= 0) return '—';
     return `${Math.round((solved / attempts) * 100)}%`;
+  }
+
+  formatMatchStatus(status: MatchStatus): string {
+    switch (status) {
+      case 'Waiting':
+        return this.t().admin.statusWaiting;
+      case 'InProgress':
+        return this.t().admin.statusInProgress;
+      case 'Finished':
+        return this.t().admin.statusFinished;
+      case 'Cancelled':
+        return this.t().admin.statusCancelled;
+      default:
+        return status;
+    }
   }
 
   filterMatches(): void {
@@ -392,7 +446,7 @@ export class Admin implements OnInit {
         },
         error: (err) => {
           this.matchesLoading.set(false);
-          this.errorMessage.set(this.extractError(err, 'Failed to load matches.'));
+          this.errorMessage.set(this.i18n.translateError(err, this.t().admin.errLoadMatches));
         },
       });
   }
@@ -401,21 +455,50 @@ export class Admin implements OnInit {
     this.clearNotices();
     this.adminService.cancelMatch(match.roomCode).subscribe({
       next: (updated) => {
-        this.successMessage.set(`Cancelled match room '${updated.roomCode}'.`);
+        this.successMessage.set(
+          this.i18n.format(this.t().admin.msgMatchCancelled, { roomCode: updated.roomCode })
+        );
         this.loadMatches();
       },
       error: (err) => {
-        this.errorMessage.set(this.extractError(err, 'Failed to cancel match.'));
+        this.errorMessage.set(this.i18n.translateError(err, this.t().admin.errCancelMatch));
       },
     });
+  }
+
+  requestSoftDeleteUser(user: AdminUserDto): void {
+    this.pendingConfirm.set({
+      message: this.i18n.format(this.t().admin.confirmDeleteUser, { username: user.username }),
+      onConfirm: () => this.softDeleteUser(user),
+    });
+  }
+
+  requestDeleteWord(word: AdminWordDto): void {
+    this.pendingConfirm.set({
+      message: this.i18n.format(this.t().admin.confirmDeleteWord, { word: word.text }),
+      onConfirm: () => this.deleteWord(word),
+    });
+  }
+
+  requestCancelMatch(match: AdminMatchDto): void {
+    this.pendingConfirm.set({
+      message: this.i18n.format(this.t().admin.confirmCancelMatch, { roomCode: match.roomCode }),
+      onConfirm: () => this.cancelMatch(match),
+    });
+  }
+
+  confirmPendingAction(): void {
+    const current = this.pendingConfirm();
+    this.pendingConfirm.set(null);
+    current?.onConfirm();
+  }
+
+  dismissPendingAction(): void {
+    this.pendingConfirm.set(null);
   }
 
   private clearNotices(): void {
     this.errorMessage.set('');
     this.successMessage.set('');
-  }
-
-  private extractError(err: any, fallback: string): string {
-    return err?.error?.message || err?.error?.Message || fallback;
   }
 }

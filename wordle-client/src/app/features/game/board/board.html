@@ -8,14 +8,14 @@
   }
 
   <div class="controls-bar">
-    <div class="mode-switch" role="tablist" aria-label="Game Mode">
+    <div class="mode-switch" role="tablist" [attr.aria-label]="t().board.gameModeAria">
       <button
         type="button"
         class="mode-btn"
         [class.active]="gameMode() === 'daily'"
         (click)="setGameMode('daily')"
       >
-        Daily
+        {{ t().app.daily }}
       </button>
       <button
         type="button"
@@ -23,12 +23,12 @@
         [class.active]="gameMode() === 'practice'"
         (click)="setGameMode('practice')"
       >
-        Practice
+        {{ t().app.practice }}
       </button>
     </div>
 
-    <div class="length-bar" role="toolbar" aria-label="Word Length Selector">
-      <span class="bar-label">Letters:</span>
+    <div class="length-bar" role="toolbar" [attr.aria-label]="t().board.lengthSelectorAria">
+      <span class="bar-label">{{ t().app.letters }}</span>
       <div class="pill-group">
         @for (len of availableLengths; track len) {
           <button
@@ -36,7 +36,7 @@
             class="length-pill"
             [class.active]="wordLength() === len"
             (click)="setWordLength(len)"
-            [title]="'Play ' + len + '-letter words'"
+            [title]="i18n.format(t().board.playLengthTitle, { length: len })"
             [attr.aria-pressed]="wordLength() === len"
           >
             {{ len }}
@@ -46,7 +46,7 @@
     </div>
 
     @if (hardMode()) {
-      <span class="hard-badge" title="Hard Mode Active">HARD</span>
+      <span class="hard-badge" [title]="t().board.hardModeActiveTitle">{{ t().app.hardModeBadge }}</span>
     }
 
     @if (gameMode() === 'practice') {
@@ -56,14 +56,20 @@
         [disabled]="isLoading()"
         (click)="startNewPracticeGame()"
       >
-        ↻ New Word
+        ↻ {{ t().app.newWord }}
       </button>
     }
   </div>
 
   @if (!authService.isAuthenticated() && gameMode() === 'daily') {
     <div class="guest-banner">
-      <span>Playing as guest ({{ wordLength() }}L). <a routerLink="/login" class="banner-link">Log In</a> or <a routerLink="/register" class="banner-link">Sign Up</a> to sync streaks &amp; stats across devices.</span>
+      <span>
+        {{ i18n.format(t().board.guestBannerPrefix, { length: wordLength() }) }}
+        <a routerLink="/login" class="banner-link">{{ t().header.logIn }}</a>
+        {{ t().board.guestBannerOr }}
+        <a routerLink="/register" class="banner-link">{{ t().header.signUp }}</a>
+        {{ t().board.guestBannerSuffix }}
+      </span>
     </div>
   }
 
@@ -92,7 +98,7 @@
   @if (isGameOver() && gameMode() === 'practice') {
     <div class="practice-over-bar">
       <button type="button" class="play-again-btn" (click)="startNewPracticeGame()">
-        Play Another {{ wordLength() }}-Letter Word →
+        {{ i18n.format(t().board.playAnotherPractice, { length: wordLength() }) }}
       </button>
     </div>
   }
@@ -138,7 +144,7 @@
         @if (isLoading()) {
           ...
         } @else {
-          ENTER
+          {{ t().app.enterKey }}
         }
       </button>
 

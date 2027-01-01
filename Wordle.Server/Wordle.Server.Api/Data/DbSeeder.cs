@@ -8,6 +8,8 @@ public static class DbSeeder
     public const int MinWordLength = 3;
     public const int MaxWordLength = 8;
 
+    public static readonly string[] SupportedLanguages = new[] { "en", "bg" };
+
     public static async Task SeedWordsAsync(
         WordleDbContext context,
         string dictionariesPath,
@@ -16,14 +18,25 @@ public static class DbSeeder
     {
         await context.Database.MigrateAsync();
 
-        var fileNames = configuredFiles?.Where(f => !string.IsNullOrWhiteSpace(f)).ToArray();
-        if (fileNames == null || fileNames.Length == 0)
+        var englishFiles = configuredFiles?.Where(f => !string.IsNullOrWhiteSpace(f)).ToArray();
+        if (englishFiles == null || englishFiles.Length == 0)
         {
-            fileNames = new[] { "english.txt" };
+            englishFiles = new[] { "english.txt" };
         }
 
-        const string language = "en";
-        var answersFilePath = Path.Combine(dictionariesPath, "english-answers.txt");
+        await SeedLanguageWordsAsync(context, dictionariesPath, "en", englishFiles, "english-answers.txt", logger);
+        await SeedLanguageWordsAsync(context, dictionariesPath, "bg", new[] { "bulgarian.txt" }, "bulgarian-answers.txt", logger);
+    }
+
+    public static async Task SeedLanguageWordsAsync(
+        WordleDbContext context,
+        string dictionariesPath,
+        string language,
+        string[] fileNames,
+        string answersFileName,
+        ILogger logger)
+    {
+        var answersFilePath = Path.Combine(dictionariesPath, answersFileName);
         var answerCandidates = await LoadWordSetAsync(answersFilePath, logger);
 
         if (await context.Words.AnyAsync(w => w.Language == language))

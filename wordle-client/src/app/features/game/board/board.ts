@@ -38,10 +38,12 @@ export class Board implements OnInit, OnDestroy {
   readonly settingsService = inject(SettingsService);
   private readonly guestProgress = inject(GuestProgressService);
   readonly i18n = inject(I18nService);
+  readonly t = this.i18n.translations;
 
   readonly wordLength = computed(() => this.settingsService.wordLength());
   readonly gameMode = computed(() => this.settingsService.gameMode());
   readonly hardMode = computed(() => this.settingsService.hardMode());
+  readonly language = computed(() => this.i18n.gameLanguage());
   readonly keyboardLayout = computed(() => this.i18n.keyboardLayout());
   readonly availableLengths = this.settingsService.availableLengths;
 
@@ -69,25 +71,30 @@ export class Board implements OnInit, OnDestroy {
   private activeLoadVersion = 0;
   private previousAuthState: boolean;
   private previousGameMode: GameMode;
+  private previousLanguage: string;
 
   constructor() {
     this.previousAuthState = this.authService.isAuthenticated();
     this.previousGameMode = this.gameMode();
+    this.previousLanguage = this.language();
     this.initializeBoard(this.wordLength());
 
     effect(() => {
       const len = this.wordLength();
       const mode = this.gameMode();
       const isAuth = this.authService.isAuthenticated();
+      const lang = this.language();
 
       const lengthChanged = this.boardState.length > 0 && this.boardState[0].tiles.length !== len;
       const modeChanged = mode !== this.previousGameMode;
       const authChanged = isAuth !== this.previousAuthState;
+      const langChanged = lang !== this.previousLanguage;
 
       this.previousGameMode = mode;
       this.previousAuthState = isAuth;
+      this.previousLanguage = lang;
 
-      if (lengthChanged || modeChanged || authChanged) {
+      if (lengthChanged || modeChanged || authChanged || langChanged) {
         this.handleBoardReset(len, mode, isAuth);
       }
     });
@@ -122,7 +129,7 @@ export class Board implements OnInit, OnDestroy {
   startNewPracticeGame(): void {
     if (this.isLoading()) return;
     const len = this.wordLength();
-    this.guestProgress.setPracticeSessionId(len, null);
+    this.guestProgress.setPracticeSessionId(len, null, this.language());
     this.resetBoardUi(len);
     this.beginNewPracticeSession(len, ++this.activeLoadVersion);
   }
@@ -252,7 +259,7 @@ export class Board implements OnInit, OnDestroy {
 
     if (this.currentTileIndex !== targetLength) {
       this.triggerRowShake(this.currentRowIndex);
-      this.showToast('Not enough letters');
+      this.showToast(this.t().board.notEnoughLetters);
       return;
     }
 
@@ -274,7 +281,7 @@ export class Board implements OnInit, OnDestroy {
 
   private submitAuthenticatedDailyGuess(word: string, targetLength: number): void {
     this.isLoading.set(true);
-    this.gameService.submitGuess(word, targetLength, 'en', this.hardMode()).subscribe({
+    this.gameService.submitGuess(word, targetLength, this.language(), this.hardMode()).subscribe({
       next: (result) => {
         this.handleGuessEvaluated(
           targetLength,
@@ -301,7 +308,7 @@ export class Board implements OnInit, OnDestroy {
       .submitGuestGuess({
         guess: word,
         length: targetLength,
-        language: 'en',
+        language: this.language(),
         hardMode: this.hardMode(),
         previousGuesses,
       })
@@ -325,7 +332,7 @@ export class Board implements OnInit, OnDestroy {
   private submitPracticeGuess(word: string, targetLength: number): void {
     const sessionId = this.practiceSessionId();
     if (!sessionId) {
-      this.showToast('Starting practice session...');
+      this.showToast(this.t().board.startingPractice);
       return;
     }
 
@@ -378,7 +385,9 @@ export class Board implements OnInit, OnDestroy {
     } else if (isGameOver) {
       this.isGameOver.set(true);
       this.revealedAnswer.set(correctWord);
-      const answer = correctWord ? `The word was ${correctWord}` : 'Game Over!';
+      const answer = correctWord
+        ? this.i18n.format(this.t().board.gameOverReveal, { word: correctWord })
+        : this.t().board.gameOver;
       this.showToast(answer, 4000);
     }
 
@@ -418,21 +427,28 @@ export class Board implements OnInit, OnDestroy {
         evaluations: row.tiles.map((t) => ({ letter: t.letter, state: t.state })),
       }));
 
-    this.guestProgress.saveDailyProgress(this.currentDailyDateIso, length, {
-      date: this.currentDailyDateIso,
-      wordLength: length,
-      guesses,
-      isSolved: isWon,
-      isGameOver,
-      correctWord,
-    });
+    const lang = this.language();
+    this.guestProgress.saveDailyProgress(
+      this.currentDailyDateIso,
+      length,
+      {
+        date: this.currentDailyDateIso,
+        wordLength: length,
+        guesses,
+        isSolved: isWon,
+        isGameOver,
+        correctWord,
+      },
+      lang
+    );
 
     if (isGameOver) {
       this.guestProgress.recordGuestDailyCompletion(
         this.currentDailyDateIso,
         length,
         isWon,
-        attemptsUsed
+        attemptsUsed,
+        lang
       );
     }
   }
@@ -449,12 +465,14 @@ export class Board implements OnInit, OnDestroy {
   }
 
   private loadTodayChallenge(length: number, isAuthenticated: boolean, requestVersion: number): void {
+    const lang = this.language();
     this.isLoading.set(true);
-    this.gameService.getTodayChallenge(length).subscribe({
+    this.gameService.getTodayChallenge(length, lang).subscribe({
       next: (status) => {
         if (
           requestVersion !== this.activeLoadVersion ||
           length !== this.wordLength() ||
+          lang !== this.language() ||
           this.gameMode() !== 'daily'
         ) {
           return;
@@ -469,14 +487,14 @@ export class Board implements OnInit, OnDestroy {
         }
 
         if (isAuthenticated) {
-          const guestSaved = this.guestProgress.getDailyProgress(this.currentDailyDateIso, length);
+          const guestSaved = this.guestProgress.getDailyProgress(this.currentDailyDateIso, length, lang);
           if (
             guestSaved &&
             guestSaved.guesses.length > 0 &&
             (status.previousGuesses?.length ?? 0) === 0 &&
             !status.isGameOver
           ) {
-            this.syncGuestDailyGuesses(length, guestSaved.guesses, requestVersion);
+            this.syncGuestDailyGuesses(length, lang, guestSaved.guesses, requestVersion);
             return;
           }
 
@@ -489,7 +507,7 @@ export class Board implements OnInit, OnDestroy {
             true
           );
         } else {
-          const guestSaved = this.guestProgress.getDailyProgress(this.currentDailyDateIso, length);
+          const guestSaved = this.guestProgress.getDailyProgress(this.currentDailyDateIso, length, lang);
           if (guestSaved) {
             this.applyLoadedBoard(
               length,
@@ -512,6 +530,7 @@ export class Board implements OnInit, OnDestroy {
 
   private syncGuestDailyGuesses(
     length: number,
+    lang: string,
     guestGuesses: PreviousGuessDto[],
     requestVersion: number
   ): void {
@@ -527,15 +546,16 @@ export class Board implements OnInit, OnDestroy {
     this.isLoading.set(true);
     from(words)
       .pipe(
-        concatMap((word) => this.gameService.submitGuess(word, length, 'en', false)),
+        concatMap((word) => this.gameService.submitGuess(word, length, lang, false)),
         toArray()
       )
       .subscribe({
         next: (results) => {
-          this.guestProgress.clearDailyProgress(this.currentDailyDateIso, length);
+          this.guestProgress.clearDailyProgress(this.currentDailyDateIso, length, lang);
           if (
             requestVersion !== this.activeLoadVersion ||
             length !== this.wordLength() ||
+            lang !== this.language() ||
             this.gameMode() !== 'daily'
           ) {
             return;
@@ -559,7 +579,7 @@ export class Board implements OnInit, OnDestroy {
           if (requestVersion !== this.activeLoadVersion) {
             return;
           }
-          this.gameService.getTodayChallenge(length).subscribe({
+          this.gameService.getTodayChallenge(length, lang).subscribe({
             next: (freshStatus) => {
               if (requestVersion !== this.activeLoadVersion) return;
               this.isLoading.set(false);
@@ -583,7 +603,8 @@ export class Board implements OnInit, OnDestroy {
   }
 
   private loadPracticeGame(length: number, requestVersion: number): void {
-    const existingSessionId = this.guestProgress.getPracticeSessionId(length);
+    const lang = this.language();
+    const existingSessionId = this.guestProgress.getPracticeSessionId(length, lang);
     if (!existingSessionId) {
       this.beginNewPracticeSession(length, requestVersion);
       return;
@@ -595,6 +616,7 @@ export class Board implements OnInit, OnDestroy {
         if (
           requestVersion !== this.activeLoadVersion ||
           length !== this.wordLength() ||
+          lang !== this.language() ||
           this.gameMode() !== 'practice'
         ) {
           return;
@@ -614,34 +636,36 @@ export class Board implements OnInit, OnDestroy {
         if (requestVersion !== this.activeLoadVersion) {
           return;
         }
-        this.guestProgress.setPracticeSessionId(length, null);
+        this.guestProgress.setPracticeSessionId(length, null, lang);
         this.beginNewPracticeSession(length, requestVersion);
       },
     });
   }
 
   private beginNewPracticeSession(length: number, requestVersion: number): void {
+    const lang = this.language();
     this.isLoading.set(true);
     this.gameService
-      .startPractice({ length, language: 'en', hardMode: this.hardMode() })
+      .startPractice({ length, language: lang, hardMode: this.hardMode() })
       .subscribe({
         next: (status) => {
           if (
             requestVersion !== this.activeLoadVersion ||
             length !== this.wordLength() ||
+            lang !== this.language() ||
             this.gameMode() !== 'practice'
           ) {
             return;
           }
           this.isLoading.set(false);
           this.practiceSessionId.set(status.sessionId);
-          this.guestProgress.setPracticeSessionId(length, status.sessionId);
+          this.guestProgress.setPracticeSessionId(length, status.sessionId, lang);
           this.syncActiveGameFlag();
         },
         error: () => {
           if (requestVersion === this.activeLoadVersion) {
             this.isLoading.set(false);
-            this.showToast('Unable to start practice game');
+            this.showToast(this.t().board.unableToStartPractice);
           }
         },
       });
@@ -683,9 +707,12 @@ export class Board implements OnInit, OnDestroy {
         this.updateDailyShareSummary(length, isSolved, previousGuesses.length);
       }
       if (isSolved) {
-        this.showToast(isDailyMode ? 'You already solved today’s challenge! 🏆' : 'Solved! 🏆', 3000);
+        this.showToast(
+          isDailyMode ? this.t().board.alreadySolvedToday : this.t().board.solvedPractice,
+          3000
+        );
       } else if (correctWord) {
-        this.showToast(`The word was ${correctWord}`, 3000);
+        this.showToast(this.i18n.format(this.t().board.gameOverReveal, { word: correctWord }), 3000);
       }
     }
 
@@ -764,7 +791,8 @@ export class Board implements OnInit, OnDestroy {
   }
 
   private getWinPraise(attempts: number): string {
-    return ['Genius! 🧠', 'Magnificent! ✨', 'Impressive! 🔥', 'Splendid! 🎉', 'Great! 👏', 'Phew! 😅'][attempts - 1] ?? 'Splendid! 🎉';
+    const messages = this.t().board.winMessages;
+    return messages[attempts - 1] ?? messages[3];
   }
 
   private clearTimers(): void {

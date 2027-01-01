@@ -6,8 +6,10 @@ import { environment } from '../../../environments/environment';
 import { AuthService } from './auth.service';
 import {
   CreateMatchDto,
+  LeaderboardEntryDto,
   MatchFinishedEvent,
   MatchGuessResultDto,
+  MatchHistoryItemDto,
   MatchStateDto,
   OpponentProgressEvent,
   PlayerJoinedEvent,
@@ -32,6 +34,7 @@ export class MultiplayerService {
   readonly opponentProgress$ = new Subject<OpponentProgressEvent>();
   readonly matchFinished$ = new Subject<MatchFinishedEvent>();
   readonly rematchCreated$ = new Subject<RematchCreatedEvent>();
+  readonly reconnected$ = new Subject<string>();
 
   createRoom(dto: CreateMatchDto = {}): Observable<MatchStateDto> {
     return this.http.post<MatchStateDto>(`${this.baseUrl}/rooms`, dto);
@@ -58,6 +61,18 @@ export class MultiplayerService {
 
   createOrJoinRematch(roomCode: string): Observable<MatchStateDto> {
     return this.http.post<MatchStateDto>(`${this.baseUrl}/rooms/${encodeURIComponent(roomCode)}/rematch`, {});
+  }
+
+  getHistory(limit = 20): Observable<MatchHistoryItemDto[]> {
+    return this.http.get<MatchHistoryItemDto[]>(`${this.baseUrl}/history`, {
+      params: { limit: limit.toString() },
+    });
+  }
+
+  getLeaderboard(limit = 15): Observable<LeaderboardEntryDto[]> {
+    return this.http.get<LeaderboardEntryDto[]>(`${this.baseUrl}/leaderboard`, {
+      params: { limit: limit.toString() },
+    });
   }
 
   async connectAndJoinGroup(roomCode: string): Promise<void> {
@@ -88,6 +103,7 @@ export class MultiplayerService {
         this.isConnected.set(true);
         if (this.activeRoomCode && this.hubConnection) {
           await this.hubConnection.invoke('JoinMatchGroup', this.activeRoomCode);
+          this.reconnected$.next(this.activeRoomCode);
         }
       });
       this.hubConnection.onclose(() => this.isConnected.set(false));

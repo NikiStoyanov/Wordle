@@ -1,24 +1,43 @@
 import { Routes } from '@angular/router';
 import { Board } from './features/game/board/board';
-import { Login } from './features/auth/login/login';
-import { Register } from './features/auth/register/register';
-import { Profile } from './features/profile/profile';
-import { MultiplayerLobby } from './features/multiplayer/lobby/multiplayer-lobby';
-import { MultiplayerRoom } from './features/multiplayer/room/multiplayer-room';
-import { NotFound } from './features/not-found/not-found';
 import { adminGuard, authGuard, guestGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
   { path: '', component: Board },
-  { path: 'login', component: Login, canActivate: [guestGuard] },
-  { path: 'register', component: Register, canActivate: [guestGuard] },
-  { path: 'profile', component: Profile, canActivate: [authGuard] },
-  { path: 'multiplayer', component: MultiplayerLobby, canActivate: [authGuard] },
-  { path: 'multiplayer/:roomCode', component: MultiplayerRoom, canActivate: [authGuard] },
+  {
+    path: 'login',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./features/auth/login/login').then((m) => m.Login),
+  },
+  {
+    path: 'register',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./features/auth/register/register').then((m) => m.Register),
+  },
+  {
+    path: 'profile',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/profile/profile').then((m) => m.Profile),
+  },
+  {
+    path: 'multiplayer',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/multiplayer/lobby/multiplayer-lobby').then((m) => m.MultiplayerLobby),
+  },
+  {
+    path: 'multiplayer/:roomCode',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/multiplayer/room/multiplayer-room').then((m) => m.MultiplayerRoom),
+  },
   {
     path: 'admin',
     canMatch: [adminGuard],
     loadComponent: () => import('./features/admin/admin').then((m) => m.Admin),
   },
-  { path: '**', component: NotFound },
+  {
+    path: '**',
+    loadComponent: () => import('./features/not-found/not-found').then((m) => m.NotFound),
+  },
 ];

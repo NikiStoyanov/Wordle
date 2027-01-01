@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { GameService } from '../../services/game.service';
+import { I18nService, SupportedLanguage } from '../../services/i18n.service';
 import { SettingsService, WordLength } from '../../services/settings.service';
 import { StatsModal } from '../../../features/game/components/stats-modal/stats-modal';
 import { HowToPlayModal } from '../../../features/game/components/how-to-play-modal/how-to-play-modal';
@@ -17,11 +18,14 @@ export class Header {
   private readonly authService = inject(AuthService);
   private readonly gameService = inject(GameService);
   readonly settingsService = inject(SettingsService);
+  readonly i18n = inject(I18nService);
+  readonly t = this.i18n.translations;
 
   readonly isAuthenticated = this.authService.isAuthenticated;
   readonly isAdmin = this.authService.isAdmin;
   readonly currentUser = this.authService.currentUser;
   readonly currentWordLength = this.settingsService.wordLength;
+  readonly currentLanguage = this.i18n.language;
   readonly hardMode = this.settingsService.hardMode;
   readonly highContrast = this.settingsService.highContrast;
   readonly theme = this.settingsService.theme;
@@ -33,6 +37,17 @@ export class Header {
 
   logout(): void {
     this.authService.logout();
+  }
+
+  toggleLanguage(): void {
+    const next = this.i18n.toggleLanguage();
+    this.syncLanguagePreference(next);
+  }
+
+  selectLanguage(lang: SupportedLanguage): void {
+    if (this.currentLanguage() === lang) return;
+    this.i18n.setLanguage(lang);
+    this.syncLanguagePreference(lang);
   }
 
   openHowToPlay(): void {
@@ -68,5 +83,11 @@ export class Header {
 
   toggleTheme(): void {
     this.settingsService.toggleTheme();
+  }
+
+  private syncLanguagePreference(lang: SupportedLanguage): void {
+    if (this.isAuthenticated()) {
+      this.authService.updatePreferredLanguage(lang).subscribe({ error: () => {} });
+    }
   }
 }

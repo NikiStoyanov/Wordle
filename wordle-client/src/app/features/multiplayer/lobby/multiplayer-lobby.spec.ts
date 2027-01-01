@@ -35,7 +35,7 @@ describe('MultiplayerLobby', () => {
     component.selectLength(6);
     component.onCreateRoom();
 
-    expect(createSpy).toHaveBeenCalledWith({ length: 6, language: 'en' });
+    expect(createSpy).toHaveBeenCalledWith({ length: 6, language: 'en', hardMode: false });
     expect(navSpy).toHaveBeenCalledWith(['/multiplayer', 'ABC123']);
   });
 
